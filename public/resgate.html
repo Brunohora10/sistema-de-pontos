@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resgates • Sistema de Pontos</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  input,select{border:1px solid #e2e8f0;border-radius:.6rem;padding:.55rem .7rem;width:100%}
+  .btn{padding:.6rem 1rem;border-radius:.8rem;border:1px solid #e2e8f0}
+  .muted{color:#64748b}
+  .badge{font-size:.75rem;padding:.15rem .4rem;border:1px solid #cbd5e1;border-radius:.5rem}
+  .disabled{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+<body class="bg-slate-50">
+<header class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+  <h1 class="text-xl font-semibold">Resgates</h1>
+  <nav class="flex gap-4 text-sm">
+    <a href="/">Caixa</a>
+    <a href="/clientes.html">Clientes</a>
+    <a href="/config.html">Configurações</a>
+  </nav>
+</header>
+
+<main class="max-w-4xl mx-auto px-4 pb-12">
+  <!-- Seleção da Loja -->
+  <section class="bg-white p-6 rounded-xl shadow mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="md:col-span-1">
+        <label class="font-medium">Loja / Restaurante</label>
+        <select id="loja">
+          <option value="caju">Caju</option>
+          <option value="jabotiana">Jabotiana</option>
+          <option value="premium" selected>Premium</option>
+          <option value="riomar">Riomar</option>
+        </select>
+      </div>
+      <div class="md:col-span-2 flex items-end">
+        <p class="muted text-sm">Resgates e confirmações serão lançados na loja selecionada (enviado no header <code class="badge">x-loja</code>).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Resgatar -->
+  <section class="bg-white p-6 rounded-xl shadow mb-6">
+    <h2 class="font-semibold mb-4">Resgatar com pontos</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+      <div>
+        <label>Telefone</label>
+        <input id="tel" placeholder="(79) 99999-0000" inputmode="numeric">
+      </div>
+      <div>
+        <label>Recompensa</label>
+        <select id="reward"></select>
+      </div>
+      <div class="flex items-end">
+        <button class="btn bg-emerald-600 text-white border-emerald-600" id="resgatar" disabled>Resgatar</button>
+      </div>
+    </div>
+
+    <div class="mt-4 text-sm">
+      Saldo nesta loja: <span id="saldo" class="font-medium">—</span> pts
+      <span class="mx-2">|</span>
+      Vencimento mais próximo: <span id="vence" class="font-medium">—</span>
+    </div>
+
+    <!-- Saldos por loja -->
+    <div id="card-saldos" class="mt-4 hidden">
+      <div class="font-medium mb-2">Saldos por Loja</div>
+      <table class="w-full text-sm border border-slate-200 rounded-lg overflow-hidden">
+        <thead class="bg-slate-100">
+          <tr>
+            <th class="text-left p-2">Loja</th>
+            <th class="text-right p-2">Saldo (pts)</th>
+            <th class="text-right p-2">Venc. mais próximo</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-saldos"></tbody>
+      </table>
+      <div class="text-xs text-slate-500 mt-1">* Pontos só podem ser usados na loja onde foram acumulados.</div>
+    </div>
+
+    <div class="mt-3 text-sm">
+      Voucher gerado: <span id="voucher" class="font-mono"></span>
+    </div>
+  </section>
+
+  <!-- Confirmar voucher -->
+  <section class="bg-white p-6 rounded-xl shadow">
+    <h2 class="font-semibold mb-4">Confirmar uso do Voucher</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="md:col-span-2">
+        <label>Voucher</label>
+        <input id="v" placeholder="ex.: ABC123...">
+      </div>
+      <div class="flex items-end">
+        <button class="btn" id="ok">Confirmar</button>
+      </div>
+    </div>
+    <p class="muted text-xs mt-2">A confirmação também usa a loja selecionada acima (o voucher pertence à loja de origem).</p>
+  </section>
+</main>
+
+<script>
+/* ===== Helpers ===== */
+const $ = s => document.querySelector(s);
+const onlyDigits = s => (String(s||'').match(/\d+/g)||[]).join('');
+const getLoja = () => ($('#loja')?.value || 'default').toLowerCase();
+const debounce = (fn,ms=300)=>{let t;return (...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+async function api(path, opts={}) {
+  const headers = {'Content-Type':'application/json','x-loja': getLoja()};
+  const r = await fetch(path, { headers, ...opts });
+  const data = await r.json().catch(()=> ({}));
+  return data;
+}
+
+/* ===== Estado ===== */
+let rewards = [];
+let saldoAtualLoja = 0;
+let custoSelecionado = 0;
+
+/* ===== Carrega recompensas ===== */
+async function loadRewards(){
+  const r = await api('/rewards');
+  const sel = $('#reward'); sel.innerHTML = '';
+  if(r?.ok){
+    rewards = r.rewards || [];
+    rewards.forEach(w=>{
+      const o = document.createElement('option');
+      o.value = w.id;
+      o.textContent = `${w.nome} — ${w.pontos_custo} pts`;
+      o.dataset.custo = w.pontos_custo;
+      sel.appendChild(o);
+    });
+    if (sel.options.length){
+      custoSelecionado = Number(sel.options[0].dataset.custo||0);
+    }
+  }
+  validateRedeemBtn();
+}
+
+/* ===== Saldo na loja + tabela por loja ===== */
+async function refreshSaldoFromPhone(){
+  const tel = onlyDigits($('#tel').value||'');
+  if(!tel){
+    $('#saldo').textContent='—'; $('#vence').textContent='—';
+    $('#card-saldos').classList.add('hidden'); saldoAtualLoja=0;
+    validateRedeemBtn(); return;
+  }
+
+  try{
+    const r = await api('/customers/by-phone/'+tel);
+    if(r?.ok){
+      saldoAtualLoja = Number(r.cliente?.saldo || 0);
+      $('#saldo').textContent = String(saldoAtualLoja);
+      $('#vence').textContent = (r.cliente?.dias_restantes==null) ? '—' : `${r.cliente.dias_restantes} dia(s)`;
+    }else{
+      saldoAtualLoja = 0; $('#saldo').textContent='0'; $('#vence').textContent='—';
+    }
+  }catch{
+    saldoAtualLoja = 0; $('#saldo').textContent='0'; $('#vence').textContent='—';
+  }
+
+  // tabela com saldos por loja
+  try{
+    const t = await api('/customers/balances/by-phone/'+tel);
+    const rows = (t?.saldos)||[];
+    const card = $('#card-saldos'); const tbody = $('#tbl-saldos');
+    tbody.innerHTML = '';
+    if(!rows.length){ card.classList.add('hidden'); }
+    else{
+      const lojaSel = getLoja();
+      rows.forEach(r=>{
+        const tr = document.createElement('tr');
+        if(String(r.loja_id||'').toLowerCase()===lojaSel) tr.className='bg-indigo-50';
+        tr.innerHTML = `
+          <td class="p-2">${r.loja_id||'default'}</td>
+          <td class="p-2 text-right">${r.saldo||0}</td>
+          <td class="p-2 text-right">${r.dias_restantes==null?'-':`${r.dias_restantes} dia(s)`}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      card.classList.remove('hidden');
+    }
+  }catch{}
+  validateRedeemBtn();
+}
+
+/* ===== Habilita botão ===== */
+function validateRedeemBtn(){
+  const can = (saldoAtualLoja >= Number(custoSelecionado||0)) && Boolean(onlyDigits($('#tel').value||''));
+  $('#resgatar').disabled = !can;
+}
+
+/* ===== Eventos ===== */
+$('#reward').addEventListener('change', e=>{
+  custoSelecionado = Number(e.target.selectedOptions[0]?.dataset?.custo || 0);
+  validateRedeemBtn();
+});
+
+$('#loja').addEventListener('change', ()=>{
+  // trocar de loja -> recarregar saldos (o header x-loja muda)
+  refreshSaldoFromPhone();
+});
+
+$('#tel').addEventListener('input', debounce(()=>{
+  const raw = onlyDigits($('#tel').value).slice(0,11);
+  $('#tel').value = raw;
+  refreshSaldoFromPhone();
+}, 250));
+
+/* ===== Ações ===== */
+document.getElementById('resgatar').onclick = async ()=>{
+  const tel = $('#tel').value;
+  const rid = $('#reward').value;
+  const r = await api('/redeem', { method:'POST', body: JSON.stringify({ telefone: tel, reward_id: rid }) });
+  if(r.ok){
+    $('#voucher').textContent = r.voucher;
+    saldoAtualLoja = Number(r.saldoDepois||0);
+    $('#saldo').textContent = String(saldoAtualLoja);
+    alert('Resgatado com sucesso!');
+    validateRedeemBtn();
+  }else{
+    alert(r.erro || 'Erro ao resgatar');
+  }
+};
+
+document.getElementById('ok').onclick = async ()=>{
+  const r = await api('/voucher/confirm', { method:'POST', body: JSON.stringify({ voucher: $('#v').value }) });
+  alert(r.ok ? 'Confirmado!' : ('Erro: ' + (r.erro||'')));
+  if(r.ok) refreshSaldoFromPhone();
+};
+
+/* ===== boot ===== */
+(async function init(){
+  await loadRewards();
+})();
+</script>
+</body>
+</html>

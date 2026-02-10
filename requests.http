@@ -1,0 +1,68 @@
+### Health
+GET http://localhost:3333/health
+
+### Instala/seed
+POST http://localhost:3333/install
+
+### Criar/atualizar cliente por telefone
+POST http://localhost:3333/customers/upsert
+Content-Type: application/json
+
+{
+  "nome": "Cliente Teste",
+  "telefone": "(79) 99999-0000"
+}
+
+### Registrar um pedido (ganhar pontos)
+POST http://localhost:3333/orders
+Content-Type: application/json
+
+{
+  "cliente": { "nome": "Cliente Teste", "telefone": "(79) 99999-0000" },
+  "itens": [
+    { "tamanho": "M", "sabor": "Calabresa", "categoria": "Tradicional", "qtd": 1, "valor": 25 },
+    { "tamanho": "G", "sabor": "Quatro Queijos", "categoria": "Premium", "qtd": 1, "valor": 40 }
+  ],
+  "operador": "caixa 01"
+}
+
+### Consultar cliente e saldo pelo telefone (só dígitos)
+GET http://localhost:3333/customers/by-phone/79999990000
+
+### Listar recompensas
+GET http://localhost:3333/rewards
+
+### Resgatar (gera voucher)
+POST http://localhost:3333/redeem
+Content-Type: application/json
+
+{
+  "telefone": "(79) 99999-0000",
+  "reward_id": "RW001"
+}
+
+### Confirmar uso do voucher (substitua pelo valor retornado no resgate)
+POST http://localhost:3333/voucher/confirm
+Content-Type: application/json
+
+{
+  "voucher": "COLOQUE_O_VOUCHER_AQUI"
+}
+
+### Expirar pontos vencidos (manual)
+POST http://localhost:3333/expire
+
+### Teste de SMS direto
+POST http://localhost:3333/sms/test
+Content-Type: application/json
+
+{
+  "telefone": "79999905596",
+  "mensagem": "Teste do Sistema de Fidelidade"
+}
+
+### Checar credenciais Twilio rapidamente
+GET http://localhost:3333/__twilio/check
+
+### Ver ambiente (sem expor segredo)
+GET http://localhost:3333/__env

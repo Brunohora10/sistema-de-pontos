@@ -1,0 +1,1673 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sistema de Fidelidade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js para os gráficos da área de Estatísticas -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body{box-sizing:border-box}
+    .tab-content{display:none}
+    .tab-content.active{display:block}
+
+    /* —— Toast/notification 100% fora da tela quando oculto ——— */
+    .notification{
+      position:fixed; top:20px; right:20px; z-index:1000;
+      transform:translateX(calc(100% + 24px));
+      opacity:0; pointer-events:none;
+      transition:transform .25s ease, opacity .2s ease;
+      will-change: transform, opacity;
+      max-width: 90vw;
+    }
+    .notification.show{
+      transform:translateX(0);
+      opacity:1; pointer-events:auto;
+    }
+    @media (prefers-reduced-motion: reduce){
+      .notification{ transition:none }
+    }
+
+    .chip{font-size:.75rem; padding:.25rem .5rem; border-radius:.5rem; border:1px solid #d1d5db; color:#374151; background:#fff}
+    .chip.active{background:#1d4ed8; color:#fff; border-color:#1d4ed8}
+    .chip:hover{background:#eff6ff}
+    .muted{color:#64748b}
+
+    /* —— estilos dos cards “inspirados no canva” (usados só na aba Estatísticas) —— */
+    .metric-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%)}
+    .metric-card-green{background:linear-gradient(135deg,#11998e 0%,#38ef7d 100%)}
+    .metric-card-orange{background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%)}
+    .metric-card-blue{background:linear-gradient(135deg,#4facfe 0%,#00f2fe 100%)}
+  </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+  <!-- Navbar -->
+  <nav class="bg-white shadow-lg border-b-4 border-blue-500">
+    <div class="max-w-7xl mx-auto px-4">
+      <div class="flex justify-between items-center h-16">
+        <div class="flex items-center space-x-2">
+          <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
+            <span class="text-white font-bold text-sm">F</span>
+          </div>
+          <h1 class="text-xl font-bold text-gray-800">Sistema de Fidelidade</h1>
+        </div>
+        <div class="flex space-x-1">
+          <button onclick="showTab('vendas')" id="tab-vendas" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all bg-blue-500 text-white">Vendas</button>
+          <button onclick="showTab('cadastro')" id="tab-cadastro" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Cadastro</button>
+          <button onclick="showTab('resgate')" id="tab-resgate" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Resgate</button>
+          <button onclick="showTab('config')" id="tab-config" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Configurações</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- GATE: senha para abrir Configurações/Estatísticas -->
+  <div id="auth-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-[2000]">
+    <form id="auth-form" class="bg-white w-full max-w-sm rounded-xl shadow-xl p-6">
+      <h3 class="text-lg font-bold text-gray-800">Área restrita</h3>
+      <p class="text-sm text-gray-500 mb-4">Digite a senha de administrador para abrir.</p>
+      <input id="auth-pass" type="password" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+             placeholder="Senha" autocomplete="current-password">
+      <p id="auth-error" class="text-sm text-red-600 mt-2 hidden">Senha incorreta.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" id="auth-cancel" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Entrar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Notificação -->
+  <div id="notification" role="status" aria-live="polite" class="notification bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg">
+    <div id="notification-text"></div>
+  </div>
+
+  <!-- Conteúdo -->
+  <div class="max-w-7xl mx-auto px-4 py-6">
+    <!-- Vendas -->
+    <div id="vendas-content" class="tab-content active">
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6">Operador de Caixa</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <!-- Form -->
+          <div class="space-y-6">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Localização</label>
+              <select id="localizacao" data-role="loja" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></select>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Cliente (CPF ou Telefone)</label>
+              <div class="flex space-x-2">
+                <input type="text" id="cliente-busca" data-mask="cpf-or-phone" data-mode-target="busca-mode" placeholder="Digite CPF ou telefone" class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                <button onclick="buscarCliente()" class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
+              </div>
+              <div id="busca-mode" class="mt-2 flex items-center gap-2 text-xs text-gray-500"></div>
+
+              <div id="cliente-info" class="mt-3 p-3 bg-gray-50 rounded-lg hidden">
+                <p class="font-medium text-gray-800" id="cliente-nome"></p>
+                <p class="text-sm text-gray-600" id="cliente-pontos"></p>
+                <p class="text-xs text-gray-500" id="cliente-expira"></p>
+              </div>
+
+              <div id="card-saldos-loja" style="display:none; margin-top:10px;">
+                <div class="font-semibold text-gray-800 mb-2">Saldos por Loja</div>
+                <table id="tbl-saldos-loja" class="w-full border-collapse bg-white rounded-lg overflow-hidden">
+                  <thead>
+                    <tr class="bg-gray-100 text-gray-700">
+                      <th class="text-left p-2">Loja</th>
+                      <th class="text-right p-2">Saldo (pts)</th>
+                      <th class="text-right p-2">Venc. mais próximo</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+                <div class="text-xs text-gray-500 mt-1">
+                  * Os pontos só podem ser usados na loja onde foram acumulados.
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Tamanho</label>
+                <select id="tamanho" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Sabor / Proteína</label>
+                <select id="sabor" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Valor da Compra (R$)</label>
+              <input type="number" id="valor-compra" step="0.01" placeholder="0,00" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            </div>
+
+            <button onclick="finalizarVenda()" class="w-full py-4 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition-colors text-lg">
+              Finalizar Venda
+            </button>
+          </div>
+
+          <!-- Resumo -->
+          <div class="bg-gray-50 rounded-lg p-6">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">Resumo da Venda</h3>
+            <div id="resumo-venda" class="space-y-3 text-gray-600">
+              <p>Selecione os itens para ver o resumo</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cadastro -->
+    <div id="cadastro-content" class="tab-content">
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6">Cadastrar Novo Cliente</h2>
+        <form onsubmit="cadastrarCliente(event)" class="max-w-md mx-auto space-y-6" id="cadastroForm">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Nome Completo</label>
+            <input type="text" id="novo-nome" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">CPF (opcional)</label>
+            <!-- CPF agora é opcional no front-end (não usar 'required') -->
+            <input type="text" id="novo-cpf" data-mask="cpf" placeholder="000.000.000-00" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Telefone</label>
+            <input type="tel" id="novo-telefone" data-mask="telefone" placeholder="(00) 00000-0000" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Email (opcional)</label>
+            <input type="email" id="novo-email" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+          <button type="submit" class="w-full py-4 bg-blue-500 text-white font-bold rounded-lg hover:bg-blue-600 transition-colors text-lg">
+            Cadastrar Cliente
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Resgate -->
+    <div id="resgate-content" class="tab-content">
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6">Resgate de Pontos</h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Localização</label>
+            <select id="resgate-localizacao" data-role="loja" class="w-full px-4 py-3 border border-gray-300 rounded-lg"></select>
+          </div>
+        </div>
+
+        <div class="max-w-2xl mx-auto">
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">Cliente (CPF ou Telefone)</label>
+            <div class="flex space-x-2">
+              <input type="text" id="resgate-cliente" data-mask="cpf-or-phone" data-mode-target="resgate-mode" placeholder="Digite CPF ou telefone" class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+              <button onclick="buscarClienteResgate()" class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
+            </div>
+            <div id="resgate-mode" class="mt-2 flex items-center gap-2 text-xs text-gray-500"></div>
+          </div>
+
+          <div id="resgate-cliente-info" class="mb-6 p-4 bg-gray-50 rounded-lg hidden">
+            <h3 class="font-bold text-gray-800" id="resgate-nome"></h3>
+            <p class="text-gray-600" id="resgate-pontos-disponiveis"></p>
+            <p class="text-sm text-gray-500" id="resgate-expiracao"></p>
+          </div>
+
+          <div id="recompensas-lista" class="mt-2 hidden">
+            <h3 class="text-lg font-bold text-gray-800 mb-3">Recompensas Disponíveis</h3>
+            <div id="recompensas-container" class="space-y-4"></div>
+          </div>
+
+          <div id="redeems-historico" class="mt-8 hidden">
+            <h3 class="text-lg font-bold text-gray-800 mb-3">Histórico de Resgates</h3>
+            <div id="redeems-lista" class="divide-y divide-gray-200 border border-gray-200 rounded-lg bg-white"></div>
+          </div>
+
+          <div id="orders-historico" class="mt-6 hidden">
+            <h3 class="text-lg font-bold text-gray-800 mb-3">Histórico de Compras</h3>
+            <div id="orders-lista" class="divide-y divide-gray-200 border border-gray-200 rounded-lg bg-white"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<!-- Configurações -->
+<div id="config-content" class="tab-content">
+  <div class="bg-white rounded-xl shadow-lg p-6">
+    <!-- título + botão Estatísticas no canto superior direito -->
+    <div class="mb-6 flex items-center justify-between">
+      <h2 class="text-2xl font-bold text-gray-800">Configurações do Sistema</h2>
+      <button onclick="goToStats()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow">
+        📊 Estatísticas
+      </button>
+    </div>
+
+    <div class="max-w-5xl mx-auto space-y-8">
+
+      <!-- Segurança -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Segurança</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input type="password" id="chg-old" class="px-3 py-2 border rounded-lg" placeholder="Senha atual">
+          <input type="password" id="chg-new" class="px-3 py-2 border rounded-lg" placeholder="Nova senha">
+          <button onclick="alterarSenhaConfig()" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Alterar senha</button>
+        </div>
+        <p class="text-xs text-gray-500 mt-2">
+          Senha padrão (primeiro uso): <span class="font-mono">admin</span>. A liberação vale só para esta aba/navegador até fechar.
+        </p>
+      </div>
+
+      <!-- Sistema de Pontos -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Sistema de Pontos</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Pontos por Real</label>
+            <input type="number" id="config-pontos-real" step="0.01" min="0.01" value="1" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Dias para Expirar</label>
+            <input type="number" id="config-dias-expiracao" min="1" value="30" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+        </div>
+      </div>
+
+      <!-- Lojas -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Lojas / Localizações</h3>
+        <div id="config-lojas" class="space-y-3"></div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-5 gap-3">
+          <input id="storeNewId" placeholder="ID (ex.: premium)" class="px-3 py-2 border rounded-lg">
+          <input id="storeNewNome" placeholder="Nome" class="px-3 py-2 border rounded-lg md:col-span-2">
+          <select id="storeNewAtivo" class="px-3 py-2 border rounded-lg">
+            <option value="1">Ativa</option>
+            <option value="0">Inativa</option>
+          </select>
+          <select id="storeNewDefault" class="px-3 py-2 border rounded-lg">
+            <option value="0">Não padrão</option>
+            <option value="1">Padrão</option>
+          </select>
+          <button onclick="adicionarLoja()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Adicionar</button>
+        </div>
+      </div>
+
+      <!-- Tamanhos -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Tamanhos</h3>
+        <div id="config-tamanhos" class="space-y-3"></div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input id="szNewNome" placeholder="Nome (ex.: G)" class="px-3 py-2 border rounded-lg">
+          <input id="szNewPts" type="number" step="1" min="0" placeholder="Pontos base" class="px-3 py-2 border rounded-lg">
+          <select id="szNewAtivo" class="px-3 py-2 border rounded-lg">
+            <option value="1">Ativo</option>
+            <option value="0">Inativo</option>
+          </select>
+          <button onclick="adicionarTamanho()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Adicionar</button>
+        </div>
+      </div>
+
+      <!-- Proteínas -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Proteínas / Categorias</h3>
+        <div id="config-proteinas" class="space-y-3"></div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input id="prNewNome" placeholder="Nome (ex.: Carne)" class="px-3 py-2 border rounded-lg">
+          <input id="prNewMult" type="number" step="0.01" min="0" value="1" placeholder="Multiplicador" class="px-3 py-2 border rounded-lg">
+          <select id="prNewAtivo" class="px-3 py-2 border rounded-lg">
+            <option value="1">Ativo</option>
+            <option value="0">Inativo</option>
+          </select>
+          <button onclick="adicionarProteina()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Adicionar</button>
+        </div>
+      </div>
+
+      <!-- Recompensas -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Recompensas</h3>
+        <div id="config-recompensas" class="space-y-3"></div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input id="rwNewId" placeholder="ID (ex.: RW010)" class="px-3 py-2 border rounded-lg">
+          <input id="rwNewNome" placeholder="Nome" class="px-3 py-2 border rounded-lg">
+          <input id="rwNewPts" type="number" min="1" placeholder="Pontos" class="px-3 py-2 border rounded-lg">
+          <button onclick="adicionarRecompensa()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Adicionar</button>
+        </div>
+      </div>
+
+      <!-- Administração de Clientes -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">Administração de Clientes</h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="md:col-span-2">
+            <input id="admCliBusca" placeholder="Buscar por nome, telefone ou CPF" class="px-3 py-2 border rounded-lg w-full">
+          </div>
+          <div><button id="admCliBuscarBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg w-full">Buscar</button></div>
+        </div>
+
+        <div id="admCliResultados" class="mt-4 divide-y border rounded-lg bg-white"></div>
+
+        <div id="admCliPainel" class="mt-6 hidden">
+          <h4 class="font-semibold text-gray-800 mb-2">Cliente</h4>
+          <div id="admCliInfo" class="text-sm text-gray-700 mb-4"></div>
+
+          <h4 class="font-semibold text-gray-800 mb-2">Saldos por Loja</h4>
+          <table class="w-full text-sm border rounded-lg overflow-hidden">
+            <thead class="bg-gray-100">
+              <tr>
+                <th class="text-left p-2">Loja</th>
+                <th class="text-right p-2">Saldo</th>
+                <th class="text-right p-2">Venc. mais próximo</th>
+                <th class="text-right p-2">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="admCliSaldos"></tbody>
+          </table>
+
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="admCliResetAll" class="px-4 py-2 bg-amber-600 text-white rounded-lg">Resetar TODOS os pontos</button>
+            <button id="admCliSoftDelete" class="px-4 py-2 bg-gray-700 text-white rounded-lg">Desativar cliente</button>
+            <button id="admCliHardDelete" class="px-4 py-2 bg-red-600 text-white rounded-lg">Excluir DEFINITIVAMENTE</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-center">
+        <button onclick="salvarConfiguracoes()" class="px-8 py-3 bg-blue-500 text-white font-bold rounded-lg hover:bg-blue-600">Salvar Configurações</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+    <!-- Estatísticas (acesso via botão na área de Configurações) -->
+    <div id="stats-content" class="tab-content">
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <div class="mb-6 flex items-center justify-between">
+          <h2 class="text-2xl font-bold text-gray-800">Estatísticas & Relatórios</h2>
+          <button onclick="showTab('config')" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg">← Voltar p/ Configurações</button>
+        </div>
+
+        <div class="space-y-6">
+          <!-- filtros (inalterados) -->
+          <div class="border border-gray-200 rounded-lg p-4">
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+              <div class="md:col-span-2">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Loja</label>
+                <select id="stats-loja" data-role="loja" class="w-full px-3 py-2 border rounded-lg"></select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">De</label>
+                <input type="date" id="stats-de" class="w-full px-3 py-2 border rounded-lg">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Até</label>
+                <input type="date" id="stats-ate" class="w-full px-3 py-2 border rounded-lg">
+              </div>
+              <div class="flex gap-2">
+                <button id="stats-aplicar" class="flex-1 px-3 py-2 bg-indigo-600 text-white rounded-lg">Aplicar</button>
+                <div class="hidden md:flex gap-2">
+                  <button class="chip" data-range="7">7d</button>
+                  <button class="chip" data-range="30">30d</button>
+                  <button class="chip" data-range="90">90d</button>
+                  <button class="chip" data-range="365">Ano</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Destaques (inspirado no canva) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="metric-card text-white p-5 rounded-lg shadow-lg">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-white/80 text-sm">Faturamento</p>
+                  <p id="st-faturamento" class="text-2xl font-bold">—</p>
+                  <p class="text-white/70 text-xs">período selecionado</p>
+                </div>
+                <div class="text-3xl">💰</div>
+              </div>
+            </div>
+
+            <div class="metric-card-green text-white p-5 rounded-lg shadow-lg">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-white/80 text-sm">Total de Vendas</p>
+                  <p id="st-total-vendas" class="text-2xl font-bold">—</p>
+                  <p class="text-white/70 text-xs">pedidos</p>
+                </div>
+                <div class="text-3xl">🧾</div>
+              </div>
+            </div>
+
+            <div class="metric-card-orange text-white p-5 rounded-lg shadow-lg">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-white/80 text-sm">Ticket Médio</p>
+                  <p id="st-ticket" class="text-2xl font-bold">—</p>
+                  <p class="text-white/70 text-xs">R$ por venda</p>
+                </div>
+                <div class="text-3xl">🎯</div>
+              </div>
+            </div>
+
+            <div class="metric-card-blue text-white p-5 rounded-lg shadow-lg">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-white/80 text-sm">Resgates</p>
+                  <p id="st-resgates" class="text-2xl font-bold">—</p>
+                  <p class="text-white/70 text-xs">vouchers usados</p>
+                </div>
+                <div class="text-3xl">🎁</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPIs complementares -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 border rounded-lg">
+              <div class="text-sm text-gray-500">Pontos Gerados</div>
+              <div id="st-pts" class="text-2xl font-bold text-gray-800">—</div>
+            </div>
+            <div class="p-4 border rounded-lg">
+              <div class="text-sm text-gray-500">Taxa de Conversão (Resgate/Venda)</div>
+              <div id="st-conversao" class="text-2xl font-bold text-gray-800">—</div>
+            </div>
+          </div>
+
+          <!-- Gráficos (placeholders; serão alimentados no index.js) -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white rounded-lg border p-6 shadow-sm">
+              <h3 class="text-lg font-semibold text-gray-900 mb-4">📅 Performance da Semana</h3>
+              <div class="h-80">
+                <canvas id="st-weeklyChart"></canvas>
+              </div>
+            </div>
+            <div class="bg-white rounded-lg border p-6 shadow-sm">
+              <h3 class="text-lg font-semibold text-gray-900 mb-4">⏰ Vendas por Horário</h3>
+              <div class="h-80">
+                <canvas id="st-hourlyChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white rounded-lg border p-6 shadow-sm">
+              <h3 class="text-lg font-semibold text-gray-900 mb-4">📏 Tamanhos Mais Vendidos</h3>
+              <div class="h-80">
+                <canvas id="st-sizesChart"></canvas>
+              </div>
+            </div>
+            <div class="bg-white rounded-lg border p-6 shadow-sm">
+              <h3 class="text-lg font-semibold text-gray-900 mb-4">🥩 Proteínas Mais Vendidas</h3>
+              <div class="h-80">
+                <canvas id="st-proteinsChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- tops (IDs preservados para o seu loadStats atual) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 border rounded-lg">
+              <div class="font-semibold text-gray-800 mb-2">Itens mais vendidos</div>
+              <div id="st-top-itens" class="space-y-2 text-sm text-gray-700"></div>
+            </div>
+            <div class="p-4 border rounded-lg">
+              <div class="font-semibold text-gray-800 mb-2">Promoções mais resgatadas</div>
+              <div id="st-top-promos" class="space-y-2 text-sm text-gray-700"></div>
+            </div>
+          </div>
+
+          <div class="text-xs text-gray-500">
+            Obs.: se algum bloco aparecer vazio, é porque a API ainda não tem dados/endpoint — o layout já está pronto.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+<script>
+/* ===== Helpers ===== */
+const $ = s => document.querySelector(s);
+const onlyDigits = s => (String(s||'').match(/\d+/g)||[]).join('');
+
+/* quais abas exigem senha sempre que SAIR e VOLTAR */
+const __protectedTabs = new Set(['config','stats']);
+let __currentTab = 'vendas';
+
+const getLojaAtual = () => {
+  const active = document.querySelector('.tab-content.active');
+  const sel = active?.querySelector('select[data-role="loja"]');
+  return (sel?.value || 'default').toLowerCase();
+};
+async function api(path, opts={}) {
+  const r = await fetch(path, { headers:{'Content-Type':'application/json','x-loja': getLojaAtual()}, ...opts });
+  const data = await r.json().catch(()=> ({}));
+  if(!r.ok || data.ok===false) throw new Error(data.erro || data.message || r.statusText);
+  return data;
+}
+
+/* —— Toast robusto —— */
+let __notifTimer = null;
+function notify(text, type='success'){
+  const el = $('#notification'); const t = $('#notification-text');
+  el.classList.remove('bg-green-500','bg-red-500');
+  el.classList.add(type==='success' ? 'bg-green-500' : 'bg-red-500');
+  t.textContent = text;
+
+  el.classList.remove('show');
+  void el.offsetWidth; /* reflow */
+  el.classList.add('show');
+
+  if (__notifTimer) { clearTimeout(__notifTimer); __notifTimer = null; }
+  __notifTimer = setTimeout(()=> { el.classList.remove('show'); }, 4000);
+}
+
+/* ======== Gate da aba protegida (senha no front) ======== */
+async function sha256(text){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function getConfigHash(){
+  let h = localStorage.getItem('cfg_pwd_hash');
+  if(!h){
+    h = await sha256('admin');              // senha padrão
+    localStorage.setItem('cfg_pwd_hash', h);
+  }
+  return h;
+}
+function lockConfig(){ sessionStorage.removeItem('cfg_auth_ok'); }
+
+async function ensureConfigAuth(){
+  if (sessionStorage.getItem('cfg_auth_ok') === '1') return true;
+
+  const modal = document.getElementById('auth-modal');
+  const form  = document.getElementById('auth-form');
+  const input = document.getElementById('auth-pass');
+  const err   = document.getElementById('auth-error');
+  const cancel= document.getElementById('auth-cancel');
+
+  err.classList.add('hidden'); input.value='';
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  input.focus();
+
+  return await new Promise(resolve=>{
+    const cleanup = ()=>{
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      form.removeEventListener('submit', onSubmit);
+      cancel.removeEventListener('click', onCancel);
+      document.removeEventListener('keydown', onEsc);
+    };
+    const onCancel = ()=>{ cleanup(); resolve(false); };
+    const onEsc = (e)=>{ if(e.key==='Escape'){ cleanup(); resolve(false);} };
+
+    cancel.addEventListener('click', onCancel, { once:true });
+    document.addEventListener('keydown', onEsc);
+
+    const onSubmit = async (e)=>{
+      e.preventDefault();
+      const stored = await getConfigHash();
+      const typedH = await sha256(input.value);
+      if (typedH === stored){
+        sessionStorage.setItem('cfg_auth_ok','1');
+        cleanup();
+        notify('Acesso liberado','success');
+        resolve(true);
+      } else {
+        err.classList.remove('hidden');
+        input.select();
+      }
+    };
+    form.addEventListener('submit', onSubmit);
+  });
+}
+
+async function alterarSenhaConfig(){
+  const old = document.getElementById('chg-old').value;
+  const neu = document.getElementById('chg-new').value;
+  if (!neu || neu.length < 4) return notify('Nova senha deve ter pelo menos 4 caracteres','error');
+
+  const stored = await getConfigHash();
+  const oldH = await sha256(old);
+  if (oldH !== stored) return notify('Senha atual incorreta','error');
+
+  const newH = await sha256(neu);
+  localStorage.setItem('cfg_pwd_hash', newH);
+  document.getElementById('chg-old').value='';
+  document.getElementById('chg-new').value='';
+  notify('Senha alterada com sucesso','success');
+}
+
+/* ===== Máscaras & validações ===== */
+function maskCPF(v){
+  v = onlyDigits(v).slice(0,11);
+  return v
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1-$2');
+}
+function maskTelefone(v){
+  v = onlyDigits(v).slice(0,11);
+  if (v.length <= 10){
+    return v.replace(/^(\d{0,2})(\d{0,4})(\d{0,4}).*/, (_,a,b,c)=>
+      (a?`(${a}`:'') + (a?') ': '') + (b||'') + (c?`-${c}`:'')
+    );
+  }
+  return v.replace(/^(\d{0,2})(\d{0,5})(\d{0,4}).*/, (_,a,b,c)=>
+    (a?`(${a}`:'') + (a?') ': '') + (b||'') + (c?`-${c}`:'')
+  );
+}
+function isValidPhone(v){ const d = onlyDigits(v); return d.length === 10 || d.length === 11; }
+function isValidCPF(cpf){
+  const d = onlyDigits(cpf);
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  let soma=0, resto;
+  for(let i=1;i<=9;i++) soma+=parseInt(d.substring(i-1,i))*(11-i);
+  resto=(soma*10)%11; if(resto===10||resto===11) resto=0;
+  if(resto!==parseInt(d.substring(9,10))) return false;
+  soma=0;
+  for(let i=1;i<=10;i++) soma+=parseInt(d.substring(i-1,i))*(12-i);
+  resto=(soma*10)%11; if(resto===10||resto===11) resto=0;
+  return resto===parseInt(d.substring(10,11));
+}
+
+/* ===== Chips de modo para busca ===== */
+function renderSearchChips(containerId, inputId){
+  const c = document.getElementById(containerId);
+  const input = document.getElementById(inputId);
+  if(!c || !input) return;
+
+  c.dataset.mode = 'auto';
+  c.innerHTML = `
+    <span class="text-gray-500">Formato:</span>
+    <button type="button" class="chip active" data-mode="auto">Auto</button>
+    <button type="button" class="chip" data-mode="phone">Telefone</button>
+    <button type="button" class="chip" data-mode="cpf">CPF</button>
+    <span class="text-gray-400">• digite só números</span>
+  `;
+
+  c.querySelectorAll('[data-mode]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      c.dataset.mode = btn.dataset.mode;
+      c.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const raw = onlyDigits(input.value);
+      if (c.dataset.mode==='phone') input.value = maskTelefone(raw);
+      else if (c.dataset.mode==='cpf') input.value = maskCPF(raw);
+      else input.value = raw;
+      input.focus();
+    });
+  });
+
+  input.setAttribute('inputmode','numeric');
+  input.addEventListener('input', (e)=>{
+    const raw = onlyDigits(e.target.value);
+    const m = c.dataset.mode;
+    if (m==='phone') e.target.value = maskTelefone(raw);
+    else if (m==='cpf') e.target.value = maskCPF(raw);
+    else e.target.value = raw;
+  });
+}
+
+/* ===== Liga máscaras de cadastro ===== */
+function wireMasks(){
+  const tel = $('#novo-telefone');
+  if (tel){
+    tel.setAttribute('inputmode','numeric'); tel.maxLength = 16;
+    tel.addEventListener('input', e=> e.target.value = maskTelefone(e.target.value));
+  }
+  const cpf = $('#novo-cpf');
+  if (cpf){
+    cpf.setAttribute('inputmode','numeric'); cpf.maxLength = 14;
+    cpf.addEventListener('input', e=> e.target.value = maskCPF(e.target.value));
+  }
+
+  renderSearchChips('busca-mode','cliente-busca');
+  renderSearchChips('resgate-mode','resgate-cliente');
+}
+
+/* ===== Tabs (com trava de senha quando sai e volta) ===== */
+async function showTab(tab){
+  // se entrando em aba protegida, pede senha
+  if (__protectedTabs.has(tab)){
+    const ok = await ensureConfigAuth();
+    if (!ok) return;
+  } else {
+    // se estou SAINDO de aba protegida para uma não protegida -> tranca
+    if (__protectedTabs.has(__currentTab)) lockConfig();
+  }
+
+  document.querySelectorAll('.tab-content').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>{
+    b.classList.remove('bg-blue-500','text-white'); b.classList.add('text-gray-600','hover:bg-gray-100');
+  });
+
+  document.getElementById(tab+'-content').classList.add('active');
+  const btn = document.getElementById('tab-'+tab);
+  if (btn){
+    btn.classList.add('bg-blue-500','text-white'); btn.classList.remove('text-gray-600','hover:bg-gray-100');
+  }
+
+  if(tab==='config') carregarConfiguracoes();
+  if(tab==='vendas' || tab==='resgate') carregarCatalogo();
+  if(tab==='stats') initStatsLoad();
+
+  __currentTab = tab; // marca a aba atual
+}
+
+/* atalho no botão do topo da configuração */
+async function goToStats(){
+  const ok = await ensureConfigAuth();
+  if (!ok) return;
+  await showTab('stats');
+}
+
+/* ===== Catálogo dinâmico (lojas, tamanhos, proteínas) ===== */
+async function carregarCatalogo(){
+  try{
+    // lojas
+    const { stores } = await api('/stores');
+    const activeStores = (stores||[]).filter(s=>Number(s.ativo));
+    const opts = activeStores.map(s=>`<option value="${s.id}">${s.nome||s.id}</option>`).join('');
+    const selVenda = $('#localizacao'); const selResg = $('#resgate-localizacao');
+    if (selVenda && selVenda.innerHTML!==opts){ selVenda.innerHTML = opts; }
+    if (selResg && selResg.innerHTML!==opts){ selResg.innerHTML = opts; }
+
+    // também preenche o seletor de lojas das estatísticas
+    const selStats = $('#stats-loja');
+    if (selStats){
+      const optsStats = `<option value="">Todas as lojas</option>` + activeStores.map(s=>`<option value="${s.id}">${s.nome||s.id}</option>`).join('');
+      if (selStats.innerHTML !== optsStats) selStats.innerHTML = optsStats;
+    }
+
+    // tamanhos
+    const { sizes } = await api('/sizes');
+    const optsSz = (sizes||[]).filter(s=>Number(s.ativo)).map(s=>`<option value="${s.nome}">${s.nome}</option>`).join('');
+    if ($('#tamanho')?.innerHTML !== optsSz) $('#tamanho').innerHTML = optsSz;
+
+    // proteínas
+    const { proteins } = await api('/proteins');
+    const optsPr = (proteins||[]).filter(p=>Number(p.ativo)).map(p=>`<option value="${p.nome}">${p.nome}</option>`).join('');
+    if ($('#sabor')?.innerHTML !== optsPr) $('#sabor').innerHTML = optsPr;
+
+  }catch(e){ /* silencioso */ }
+}
+/* ===== Vendas ===== */
+let clienteAtual = null;
+
+async function buscarCliente(){
+  const busca = $('#cliente-busca').value.trim();
+  if(!busca) return;
+
+  const digits = onlyDigits(busca);
+  let cli = null;
+
+  try { cli = (await api('/customers/by-phone/'+digits)).cliente; } catch{}
+  if(!cli){ try { cli = (await api('/customers/by-doc/'+digits)).cliente; } catch{} }
+
+  const info = $('#cliente-info');
+  if(cli){
+    clienteAtual = cli;
+    $('#cliente-nome').textContent = cli.nome || '(sem nome)';
+    $('#cliente-pontos').textContent = `${cli.saldo||0} pontos disponíveis`;
+    $('#cliente-expira').textContent = cli.dias_restantes!=null ? `Pontos com vencimento mais próximo em ${cli.dias_restantes} dia(s)` : '';
+    info.classList.remove('hidden');
+
+    const lojaSelecionada = getLojaAtual();
+    atualizarSaldosPorLoja({ cliente_id: cli.id, lojaSelecionada });
+
+    atualizarResumo();
+  }else{
+    info.classList.add('hidden'); clienteAtual = null;
+    document.getElementById('card-saldos-loja').style.display = 'none';
+    notify('Cliente não encontrado','error');
+  }
+}
+
+function atualizarResumo(){
+  const local = getLojaAtual();
+  const tam = $('#tamanho').value;
+  const prot = $('#sabor').value;
+  const valor = parseFloat($('#valor-compra').value)||0;
+  const pontosPorReal = window.__pontosPorReal ?? 1;
+
+  const pontosGanhos = Math.floor(valor * pontosPorReal);
+  $('#resumo-venda').innerHTML = `
+    <div class="space-y-2">
+      <p><strong>Local:</strong> ${local}</p>
+      <p><strong>Produto:</strong> ${tam} • ${prot}</p>
+      <p><strong>Valor:</strong> R$ ${valor.toFixed(2)}</p>
+      <p><strong>Pontos a ganhar:</strong> ${pontosGanhos}</p>
+      ${clienteAtual ? `<p><strong>Cliente:</strong> ${clienteAtual.nome||''}</p>` : '<p class="text-orange-600">⚠️ Cliente não selecionado</p>'}
+    </div>`;
+}
+['localizacao','tamanho','sabor','valor-compra','resgate-localizacao'].forEach(id=>{
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.addEventListener('change', ()=>{
+    atualizarResumo();
+    if(id==='localizacao'){
+      const lojaSelecionada = getLojaAtual();
+      if (clienteAtual){
+        atualizarSaldosPorLoja({ cliente_id: clienteAtual.id, lojaSelecionada });
+      }else{
+        const tel = onlyDigits($('#cliente-busca').value || '');
+        if (tel){ atualizarSaldosPorLoja({ telefone: tel, lojaSelecionada }); }
+      }
+    }
+  });
+  el.addEventListener('input', atualizarResumo);
+});
+
+async function finalizarVenda(){
+  const valor = parseFloat($('#valor-compra').value);
+  if(!valor || valor<=0) return notify('Digite um valor válido','error');
+  if(!clienteAtual) return notify('Selecione/busque um cliente','error');
+
+  const payload = {
+    loja_id: getLojaAtual(),
+    cliente: {
+      nome: clienteAtual.nome || '',
+      telefone: clienteAtual.telefone || '',
+      documento: clienteAtual.documento || ''
+    },
+    itens: [{
+      tamanho: $('#tamanho').value,
+      proteina: $('#sabor').value,
+      sabor: '',
+      qtd: 1,
+      valor
+    }],
+    operador: getLojaAtual()
+  };
+
+  try{
+    const r = await api('/orders', { method:'POST', body: JSON.stringify(payload) });
+    notify(`Venda finalizada! +${r.pontosGerados} pts. Saldo: ${r.saldoDepois} pts`, 'success');
+
+    document.querySelector('#tbl-saldos-loja tbody').innerHTML = '';
+    document.getElementById('card-saldos-loja').style.display = 'none';
+
+    $('#valor-compra').value = '';
+    $('#cliente-busca').value = '';
+    $('#cliente-info').classList.add('hidden');
+    clienteAtual = null;
+    atualizarResumo();
+  }catch(e){ notify(e.message,'error'); }
+}
+
+/* ===== Cadastro ===== */
+async function cadastrarCliente(ev){
+  ev.preventDefault();
+  const nome = $('#novo-nome').value.trim();
+  const documentoMasked = $('#novo-cpf').value;
+  const telefoneMasked = $('#novo-telefone').value;
+
+  const documento = onlyDigits(documentoMasked);
+  const telefone = onlyDigits(telefoneMasked);
+
+  const email = (document.getElementById('novo-email')?.value || '').trim();
+
+  if (!isValidPhone(telefone)) return notify('Telefone inválido (DDD + número)','error');
+  // CPF agora é opcional: só valida se informado
+  if (documento && !isValidCPF(documento)) return notify('CPF inválido','error');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return notify('E-mail inválido','error');
+
+  try{
+    const payload = { nome, telefone };
+    if (documento) payload.documento = documento;
+    if (email) payload.email = email;
+
+    const r = await api('/customers/upsert', { method:'POST', body: JSON.stringify(payload) });
+    if (r.ok) notify('Cliente cadastrado/atualizado! ID '+r.cliente_id, 'success');
+    else notify(r.erro || 'Falha ao cadastrar', 'error');
+    ev.target.reset();
+  }catch(e){ notify(e.message,'error'); }
+}
+
+/* ===== Resgate ===== */
+let clienteResgate = null;
+
+async function buscarClienteResgate(){
+  const busca = $('#resgate-cliente').value.trim();
+  if(!busca) return;
+
+  const d = onlyDigits(busca);
+  let cli=null;
+  try{ cli = (await api('/customers/by-phone/'+d)).cliente; }catch{}
+  if(!cli){ try{ cli = (await api('/customers/by-doc/'+d)).cliente; }catch{} }
+
+  const info = $('#resgate-cliente-info');
+  const rlist = $('#recompensas-lista');
+  const hRedeem = $('#redeems-historico');
+  const hOrders = $('#orders-historico');
+
+  if(cli){
+    clienteResgate = cli;
+    $('#resgate-nome').textContent = cli.nome || '(sem nome)';
+    $('#resgate-pontos-disponiveis').textContent = `${cli.saldo||0} pontos disponíveis`;
+    $('#resgate-expiracao').textContent = cli.dias_restantes!=null ? `Pontos com vencimento mais próximo em ${cli.dias_restantes} dia(s)` : '';
+    info.classList.remove('hidden');
+
+    await carregarRecompensas(cli);
+    rlist.classList.remove('hidden');
+
+    await carregarHistoricoResgates(cli.id);
+    hRedeem.classList.remove('hidden');
+
+    await carregarHistoricoCompras(cli.id);
+    hOrders.classList.remove('hidden');
+  }else{
+    clienteResgate = null;
+    info.classList.add('hidden');
+    rlist.classList.add('hidden');
+    hRedeem.classList.add('hidden');
+    hOrders.classList.add('hidden');
+    notify('Cliente não encontrado','error');
+  }
+}
+
+async function carregarRecompensas(cli){
+  const { rewards } = await api('/rewards');
+  const cont = $('#recompensas-container'); cont.innerHTML = '';
+  rewards.forEach(r=>{
+    const ok = (cli.saldo||0) >= Number(r.pontos_custo);
+    const div = document.createElement('div');
+    div.className = `p-4 border rounded-lg ${ok?'border-green-300 bg-green-50':'border-gray-300 bg-gray-50'}`;
+    div.innerHTML = `
+      <div class="flex justify-between items-center">
+        <div>
+          <h4 class="font-medium ${ok?'text-green-800':'text-gray-600'}">${r.nome}</h4>
+          <p class="text-sm ${ok?'text-green-600':'text-gray-500'}">${r.pontos_custo} pontos</p>
+        </div>
+        <button ${ok?'':'disabled'} class="px-4 py-2 rounded-lg font-medium ${ok?'bg-green-500 text-white hover:bg-green-600':'bg-gray-300 text-gray-500 cursor-not-allowed'}"
+          onclick="resgatarRecompensa('${r.id}')">${ok?'Resgatar':'Indisponível'}</button>
+      </div>`;
+    cont.appendChild(div);
+  });
+}
+
+async function resgatarRecompensa(reward_id){
+  if(!clienteResgate) return;
+  try{
+    // inclui loja selecionada no body para que o backend registre o resgate na loja correta
+    const lojaSel = $('#resgate-localizacao')?.value || getLojaAtual();
+    const r = await api('/redeem', { method:'POST', body: JSON.stringify({ cliente_id: clienteResgate.id, reward_id, loja_id: lojaSel }) });
+    notify(`Voucher gerado na loja ${lojaSel}: ${r.voucher}. Saldo restante: ${r.saldoDepois} pts`, 'success');
+
+    const refreshed = await api('/customers/by-phone/'+onlyDigits(clienteResgate.telefone));
+    clienteResgate = refreshed.cliente;
+    await carregarRecompensas(clienteResgate);
+    await carregarHistoricoResgates(clienteResgate.id);
+    await carregarHistoricoCompras(clienteResgate.id);
+    $('#resgate-pontos-disponiveis').textContent = `${clienteResgate.saldo||0} pontos disponíveis`;
+  }catch(e){ notify(e.message, 'error'); }
+}
+
+async function carregarHistoricoResgates(cliId){
+  const { redeems } = await api(`/customers/${cliId}/redeems`);
+  const box = $('#redeems-lista'); box.innerHTML='';
+  if(!redeems.length){
+    box.innerHTML = `<div class="p-4 text-sm text-gray-600">Nenhum resgate ainda.</div>`;
+    return;
+  }
+  redeems.forEach(r=>{
+    const li = document.createElement('div');
+    const dt = new Date(r.data);
+    const statusColor = r.status==='usado' ? 'text-emerald-600' : (r.status==='pendente' ? 'text-amber-600' : 'text-gray-600');
+    li.className = 'p-4';
+    li.innerHTML = `
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        <div>
+          <div class="font-medium text-gray-800">${r.reward_nome || r.reward_id}</div>
+          <div class="text-sm text-gray-500">Voucher: <span class="font-mono">${r.voucher}</span></div>
+          <div class="text-xs text-gray-500">Loja: <strong>${r.loja_id || '-'}</strong> • ${dt.toLocaleString()}</div>
+        </div>
+        <div class="text-right">
+          <div class="text-sm ${statusColor}">${r.status}</div>
+          <div class="text-sm text-gray-700">-${r.pontos_usados} pts</div>
+        </div>
+      </div>`;
+    box.appendChild(li);
+  });
+}
+
+async function carregarHistoricoCompras(cliId){
+  const { orders } = await api(`/customers/${cliId}/orders`);
+  const box = $('#orders-lista'); box.innerHTML='';
+  if(!orders.length){
+    box.innerHTML = `<div class="p-4 text-sm text-gray-600">Nenhuma compra ainda.</div>`;
+    return;
+  }
+  orders.forEach(o=>{
+    const dt = new Date(o.data);
+    const itens = (o.itens||[]).map(i=>`${i.qtd}× ${i.tamanho_nome || ''} ${i.categoria_nome || ''}`.trim()).join(', ');
+    const el = document.createElement('div');
+    el.className = 'p-4';
+    el.innerHTML = `
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        <div>
+          <div class="font-medium text-gray-800">${itens || '(itens não informados)'}</div>
+          <div class="text-xs text-gray-500">${dt.toLocaleString()} • Loja: ${o.loja_id||'-'} • PDV: ${o.operador || '-'}</div>
+        </div>
+        <div class="text-right">
+          <div class="text-sm text-gray-700">+${o.pontos_gerados} pts</div>
+        </div>
+      </div>`;
+    box.appendChild(el);
+  });
+}
+
+/* ===== Configurações (listas editáveis) ===== */
+function makeRowEditable(row, inputsSelector, btnEdit, btnSave){
+  const inputs = row.querySelectorAll(inputsSelector);
+  function setEditing(on){
+    inputs.forEach(i=> i.disabled = !on);
+    btnSave.classList.toggle('hidden', !on);
+    btnEdit.textContent = on ? 'Cancelar' : 'Editar';
+  }
+  setEditing(false);
+  btnEdit.onclick = ()=> setEditing(btnSave.classList.contains('hidden'));
+  return { setEditing };
+}
+
+async function carregarConfiguracoes(){
+  // params básicos
+  const { params } = await api('/params');
+  const get = k => params.find(x=>x.chave===k)?.valor;
+  const pontosPorReal = Number(get('pontos_por_real') || 1);
+  const diasExp = Number(get('expiracao_dias') || 30);
+  window.__pontosPorReal = pontosPorReal;
+  $('#config-pontos-real').value = pontosPorReal;
+  $('#config-dias-expiracao').value = diasExp;
+
+  // lojas
+  const { stores } = await api('/stores');
+  const boxL = $('#config-lojas'); boxL.innerHTML='';
+  (stores||[]).forEach(s=>{
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-1 md:grid-cols-7 gap-3 items-center p-3 border rounded-lg';
+    row.innerHTML = `
+      <input class="px-3 py-2 border rounded-lg" value="${s.id}" disabled>
+      <input class="px-3 py-2 border rounded-lg md:col-span-2" value="${s.nome||''}" data-store="nome:${s.id}">
+      <select class="px-3 py-2 border rounded-lg" data-store="ativo:${s.id}">
+        <option value="1" ${s.ativo?'selected':''}>Ativa</option>
+        <option value="0" ${!s.ativo?'selected':''}>Inativa</option>
+      </select>
+      <select class="px-3 py-2 border rounded-lg" data-store="default:${s.id}">
+        <option value="0" ${!s.is_default?'selected':''}>Não padrão</option>
+        <option value="1" ${s.is_default?'selected':''}>Padrão</option>
+      </select>
+      <div class="flex gap-2 md:col-span-2 justify-end">
+        <button class="px-3 py-2 bg-gray-200 rounded-lg" data-act="edit">Editar</button>
+        <button class="px-3 py-2 bg-blue-600 text-white rounded-lg hidden" data-act="save">Salvar</button>
+        <button class="px-3 py-2 bg-red-600 text-white rounded-lg" data-act="del">Excluir</button>
+      </div>`;
+    boxL.appendChild(row);
+
+    const edit = row.querySelector('[data-act="edit"]');
+    const save = row.querySelector('[data-act="save"]');
+    const del  = row.querySelector('[data-act="del"]');
+    const { setEditing } = makeRowEditable(row, '[data-store]', edit, save);
+
+    save.onclick = async ()=>{
+      const payload = {
+        nome: row.querySelector(`[data-store="nome:${s.id}"]`).value.trim(),
+        ativo: Number(row.querySelector(`[data-store="ativo:${s.id}"]`).value)===1,
+        is_default: Number(row.querySelector(`[data-store="default:${s.id}"]`).value)===1
+      };
+      await api('/stores/'+s.id, { method:'PUT', body: JSON.stringify(payload) });
+      notify('Loja atualizada', 'success');
+      setEditing(false);
+      await carregarCatalogo();
+    };
+    del.onclick = async ()=>{
+      if(!confirm('Excluir loja '+s.id+'?')) return;
+      try{
+        await api('/stores/'+s.id, { method:'DELETE' });
+        row.remove();
+        notify('Loja excluída','success');
+        await carregarCatalogo();
+      }catch(e){ notify(e.message,'error'); }
+    };
+  });
+
+  // tamanhos
+  const { sizes } = await api('/sizes');
+  const boxS = $('#config-tamanhos'); boxS.innerHTML='';
+  (sizes||[]).forEach(sz=>{
+    const row = document.createElement('div');
+    row.className='grid grid-cols-1 md:grid-cols-6 gap-3 items-center p-3 border rounded-lg';
+    row.innerHTML = `
+      <input class="px-3 py-2 border rounded-lg" value="${sz.nome}" disabled>
+      <input class="px-3 py-2 border rounded-lg" type="number" min="0" value="${sz.pontos_base}" data-sz="pts:${sz.nome}">
+      <select class="px-3 py-2 border rounded-lg" data-sz="ativo:${sz.nome}">
+        <option value="1" ${sz.ativo?'selected':''}>Ativo</option>
+        <option value="0" ${!sz.ativo?'selected':''}>Inativo</option>
+      </select>
+      <div class="flex gap-2 md:col-span-2 justify-end">
+        <button class="px-3 py-2 bg-gray-200 rounded-lg" data-act="edit">Editar</button>
+        <button class="px-3 py-2 bg-blue-600 text-white rounded-lg hidden" data-act="save">Salvar</button>
+        <button class="px-3 py-2 bg-red-600 text-white rounded-lg" data-act="del">Excluir</button>
+      </div>`;
+    boxS.appendChild(row);
+    const edit=row.querySelector('[data-act="edit"]'); const save=row.querySelector('[data-act="save"]'); const del=row.querySelector('[data-act="del"]');
+    const { setEditing } = makeRowEditable(row,'[data-sz]',edit,save);
+    save.onclick = async ()=>{
+      const pontos_base = Number(row.querySelector(`[data-sz="pts:${sz.nome}"]`).value||0);
+      const ativo = Number(row.querySelector(`[data-sz="ativo:${sz.nome}"]`).value)===1;
+      await api('/sizes',{ method:'POST', body: JSON.stringify({ nome:sz.nome, pontos_base, ativo }) });
+      notify('Tamanho salvo','success'); setEditing(false); await carregarCatalogo();
+    };
+    del.onclick = async ()=>{
+      if(!confirm('Excluir tamanho '+sz.nome+'?')) return;
+      await api('/sizes',{ method:'POST', body: JSON.stringify({ nome:sz.nome, pontos_base:0, ativo:false }) });
+      row.remove(); notify('Tamanho excluído (inativado)','success'); await carregarCatalogo();
+    };
+  });
+
+  // proteínas
+  const { proteins } = await api('/proteins');
+  const boxP = $('#config-proteinas'); boxP.innerHTML='';
+  (proteins||[]).forEach(p=>{
+    const row = document.createElement('div');
+    row.className='grid grid-cols-1 md:grid-cols-6 gap-3 items-center p-3 border rounded-lg';
+    row.innerHTML = `
+      <input class="px-3 py-2 border rounded-lg" value="${p.nome}" disabled>
+      <input class="px-3 py-2 border rounded-lg" type="number" step="0.01" min="0" value="${p.multiplicador}" data-pr="mult:${p.nome}">
+      <select class="px-3 py-2 border rounded-lg" data-pr="ativo:${p.nome}">
+        <option value="1" ${p.ativo?'selected':''}>Ativo</option>
+        <option value="0" ${!p.ativo?'selected':''}>Inativo</option>
+      </select>
+      <div class="flex gap-2 md:col-span-2 justify-end">
+        <button class="px-3 py-2 bg-gray-200 rounded-lg" data-act="edit">Editar</button>
+        <button class="px-3 py-2 bg-blue-600 text-white rounded-lg hidden" data-act="save">Salvar</button>
+        <button class="px-3 py-2 bg-red-600 text-white rounded-lg" data-act="del">Excluir</button>
+      </div>`;
+    boxP.appendChild(row);
+    const edit=row.querySelector('[data-act="edit"]'); const save=row.querySelector('[data-act="save"]'); const del=row.querySelector('[data-act="del"]');
+    const { setEditing } = makeRowEditable(row,'[data-pr]',edit,save);
+    save.onclick = async ()=>{
+      const multiplicador = Number(row.querySelector(`[data-pr="mult:${p.nome}"]`).value||1);
+      const ativo = Number(row.querySelector(`[data-pr="ativo:${p.nome}"]`).value)===1;
+      await api('/proteins',{ method:'POST', body: JSON.stringify({ nome:p.nome, multiplicador, ativo }) });
+      notify('Proteína salva','success'); setEditing(false); await carregarCatalogo();
+    };
+    del.onclick = async ()=>{
+      if(!confirm('Excluir proteína '+p.nome+'?')) return;
+      await api('/proteins',{ method:'POST', body: JSON.stringify({ nome:p.nome, multiplicador:0, ativo:false }) });
+      row.remove(); notify('Proteína excluída (inativada)','success'); await carregarCatalogo();
+    };
+  });
+
+  // recompensas
+  const { rewards } = await api('/rewards');
+  const boxR = $('#config-recompensas'); boxR.innerHTML='';
+  rewards.forEach(r=>{
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-1 md:grid-cols-6 gap-3 items-center p-3 border rounded-lg';
+    row.innerHTML = `
+      <input class="px-3 py-2 border rounded-lg" value="${r.id}" disabled>
+      <input class="px-3 py-2 border rounded-lg md:col-span-3" value="${r.nome}" data-rw="nome:${r.id}">
+      <input class="px-3 py-2 border rounded-lg" type="number" min="1" value="${r.pontos_custo}" data-rw="pts:${r.id}">
+      <div class="flex gap-2 md:col-span-1 justify-end">
+        <button class="px-3 py-2 bg-gray-200 rounded-lg" data-act="edit">Editar</button>
+        <button class="px-3 py-2 bg-blue-600 text-white rounded-lg hidden" data-act="save">Salvar</button>
+        <button class="px-3 py-2 bg-red-600 text-white rounded-lg" data-act="del">Excluir</button>
+      </div>`;
+    boxR.appendChild(row);
+    const edit=row.querySelector('[data-act="edit"]'); const save=row.querySelector('[data-act="save"]'); const del=row.querySelector('[data-act="del"]');
+    const { setEditing } = makeRowEditable(row,'[data-rw]',edit,save);
+    save.onclick = async ()=>{
+      const nome = row.querySelector(`[data-rw="nome:${r.id}"]`).value.trim();
+      const pontos = Number(row.querySelector(`[data-rw="pts:${r.id}"]`).value||0);
+      await api('/rewards/'+r.id,{ method:'PUT', body: JSON.stringify({ nome, pontos_custo:pontos }) });
+      notify('Recompensa salva','success'); setEditing(false);
+    };
+    del.onclick = async ()=>{
+      if(!confirm('Excluir recompensa '+r.id+'?')) return;
+      await api('/rewards/'+r.id,{ method:'DELETE' });
+      row.remove(); notify('Recompensa excluída','success');
+    };
+  });
+}
+
+async function salvarConfiguracoes(){
+  try{
+    await api('/params/pontos_por_real', { method:'PUT', body: JSON.stringify({ valor: $('#config-pontos-real').value }) });
+    await api('/params/expiracao_dias', { method:'PUT', body: JSON.stringify({ valor: $('#config-dias-expiracao').value }) });
+    window.__pontosPorReal = Number($('#config-pontos-real').value||1);
+    notify('Configurações salvas!','success');
+  }catch(e){ notify(e.message,'error'); }
+}
+
+/* lojas - adicionar */
+async function adicionarLoja(){
+  const id = $('#storeNewId').value.trim().toLowerCase();
+  const nome = $('#storeNewNome').value.trim();
+  const ativo = Number($('#storeNewAtivo').value)===1;
+  const is_default = Number($('#storeNewDefault').value)===1;
+  if(!id || !nome) return notify('Preencha ID e Nome','error');
+  await api('/stores', { method:'POST', body: JSON.stringify({ id, nome, ativo, is_default }) });
+  $('#storeNewId').value = $('#storeNewNome').value = '';
+  $('#storeNewAtivo').value = '1'; $('#storeNewDefault').value = '0';
+  notify('Loja adicionada','success'); await carregarConfiguracoes(); await carregarCatalogo();
+}
+
+/* tamanhos - adicionar */
+async function adicionarTamanho(){
+  const nome = $('#szNewNome').value.trim();
+  const pontos_base = Number($('#szNewPts').value||0);
+  const ativo = Number($('#szNewAtivo').value)===1;
+  if(!nome) return notify('Informe o nome do tamanho','error');
+  await api('/sizes', { method:'POST', body: JSON.stringify({ nome, pontos_base, ativo }) });
+  $('#szNewNome').value=''; $('#szNewPts').value=''; $('#szNewAtivo').value='1';
+  notify('Tamanho adicionado','success'); await carregarConfiguracoes(); await carregarCatalogo();
+}
+
+/* proteínas - adicionar */
+async function adicionarProteina(){
+  const nome = $('#prNewNome').value.trim();
+  const multiplicador = Number($('#prNewMult').value||1);
+  const ativo = Number($('#prNewAtivo').value)===1;
+  if(!nome) return notify('Informe o nome da proteína','error');
+  await api('/proteins', { method:'POST', body: JSON.stringify({ nome, multiplicador, ativo }) });
+  $('#prNewNome').value=''; $('#prNewMult').value='1'; $('#prNewAtivo').value='1';
+  notify('Proteína adicionada','success'); await carregarConfiguracoes(); await carregarCatalogo();
+}
+
+/* recompensas - adicionar */
+async function adicionarRecompensa(){
+  const id = $('#rwNewId').value.trim();
+  const nome = $('#rwNewNome').value.trim();
+  const pontos = Number($('#rwNewPts').value||0);
+  if(!id || !nome || !pontos) return notify('Preencha ID, Nome e Pontos','error');
+  await api('/rewards', { method:'POST', body: JSON.stringify({ id, nome, descricao:'', pontos_custo:pontos, ativo:true }) });
+  $('#rwNewId').value = $('#rwNewNome').value = $('#rwNewPts').value = '';
+  notify('Recompensa adicionada','success');
+  await carregarConfiguracoes();
+}
+
+/* ======= SALDOS POR LOJA (front) ======= */
+async function fetchSaldosByClienteId(clienteId){
+  const r = await api(`/customers/${clienteId}/balances`);
+  return r;
+}
+async function fetchSaldosByPhone(telefone){
+  const tel = onlyDigits(telefone);
+  const r = await api(`/customers/balances/by-phone/${tel}`);
+  return r;
+}
+function renderTabelaSaldos(saldos, lojaSelecionada){
+  const card = document.getElementById('card-saldos-loja');
+  const tbody = document.querySelector('#tbl-saldos-loja tbody');
+  tbody.innerHTML = '';
+
+  if (!saldos || !saldos.length){
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = '';
+
+  saldos.forEach(row => {
+    const tr = document.createElement('tr');
+    const isCurrent = (String(row.loja_id||'').toLowerCase() === String(lojaSelecionada||'').toLowerCase());
+    tr.className = isCurrent ? 'bg-indigo-50' : '';
+
+    const tdLoja = document.createElement('td');
+    tdLoja.className = 'p-2 text-gray-700';
+    tdLoja.textContent = row.loja_id || 'default';
+
+    const tdSaldo = document.createElement('td');
+    tdSaldo.className = 'p-2 text-right text-gray-700';
+    tdSaldo.textContent = (row.saldo||0);
+
+    const tdDias = document.createElement('td');
+    tdDias.className = 'p-2 text-right text-gray-700';
+    tdDias.textContent = (row.dias_restantes==null ? '-' : `${row.dias_restantes} dia(s)`);
+
+    tr.appendChild(tdLoja);
+    tr.appendChild(tdSaldo);
+    tr.appendChild(tdDias);
+    tbody.appendChild(tr);
+  });
+}
+async function atualizarSaldosPorLoja({ cliente_id=null, telefone=null, lojaSelecionada='' }){
+  let data;
+  try{
+    if (cliente_id){
+      data = await fetchSaldosByClienteId(cliente_id);
+    } else if (telefone){
+      data = await fetchSaldosByPhone(telefone);
+    } else {
+      document.getElementById('card-saldos-loja').style.display = 'none';
+      return;
+    }
+    if (data?.ok){
+      renderTabelaSaldos(data.saldos || [], lojaSelecionada);
+    } else {
+      document.getElementById('card-saldos-loja').style.display = 'none';
+    }
+  }catch{
+    document.getElementById('card-saldos-loja').style.display = 'none';
+  }
+}
+
+/* ===== Admin de Clientes (apenas na aba Configurações) ===== */
+let __admCliSel = null;
+
+async function admCliBuscar(){
+  const q = $('#admCliBusca').value.trim();
+  const r = await api('/customers/search?q='+encodeURIComponent(q));
+  const box = $('#admCliResultados'); box.innerHTML='';
+  (r?.results||[]).forEach(c=>{
+    const el = document.createElement('div');
+    el.className = 'p-3 hover:bg-gray-50 cursor-pointer';
+    el.innerHTML = `<div class="font-medium text-gray-800">${c.nome||'(sem nome)'} <span class="text-xs text-gray-500">• ${c.telefone||''}</span></div>
+                    <div class="text-xs text-gray-500">${c.documento||''} • criado: ${new Date(c.criado_em).toLocaleString()}</div>`;
+    el.onclick = ()=> admCliAbrir(c.id);
+    box.appendChild(el);
+  });
+}
+$('#admCliBuscarBtn')?.addEventListener('click', admCliBuscar);
+
+async function admCliAbrir(id){
+  __admCliSel = id;
+  const c = await api('/customers/'+id);
+  const info = c?.cliente;
+  if (!info) return;
+
+  $('#admCliInfo').innerHTML = `
+    <div><strong>Nome:</strong> ${info.nome||'(sem nome)'}</div>
+    <div><strong>Telefone:</strong> ${info.telefone||''}</div>
+    <div><strong>Documento:</strong> ${info.documento||''}</div>
+    <div><strong>Status:</strong> ${info.ativo? 'Ativo':'Inativo'}</div>
+  `;
+
+  const b = await api('/customers/'+id+'/balances');
+  const tbody = $('#admCliSaldos'); tbody.innerHTML='';
+  (b?.saldos||[]).forEach(s=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="p-2">${s.loja_id}</td>
+      <td class="p-2 text-right">${s.saldo||0}</td>
+      <td class="p-2 text-right">${s.dias_restantes==null?'-':(s.dias_restantes+' dia(s)')}</td>
+      <td class="p-2 text-right">
+        <button class="px-3 py-1 bg-amber-600 text-white rounded-lg" data-lj="${s.loja_id}">Resetar</button>
+      </td>
+    `;
+    tr.querySelector('button').onclick = async()=>{
+      if (!confirm('Zerar pontos do cliente na loja "'+s.loja_id+'"?')) return;
+      const r = await api('/admin/reset-points', { method:'POST', body: JSON.stringify({ cliente_id:id, loja_id:s.loja_id }) });
+      if (r?.ok) { notify('Pontos zerados na loja', 'success'); admCliAbrir(id); }
+      else notify(r?.erro || 'Falha ao resetar', 'error');
+    };
+    tbody.appendChild(tr);
+  });
+
+  $('#admCliResetAll').onclick = async ()=>{
+    if (!confirm('Zerar TODOS os pontos do cliente em TODAS as lojas?')) return;
+    const r = await api('/admin/reset-points-all', { method:'POST', body: JSON.stringify({ cliente_id:id }) });
+    if (r?.ok) { notify('Pontos zerados em todas as lojas', 'success'); admCliAbrir(id); }
+    else notify(r?.erro || 'Falha ao resetar', 'error');
+  };
+  $('#admCliSoftDelete').onclick = async ()=>{
+    if (!confirm('Desativar cliente?')) return;
+    const r = await fetch('/customers/'+id, { method:'DELETE' });
+    const d = await r.json().catch(()=> ({}));
+    if (r.ok) { notify('Cliente desativado', 'success'); admCliAbrir(id); }
+    else notify(d?.erro || 'Falha ao desativar', 'error');
+  };
+  $('#admCliHardDelete').onclick = async ()=>{
+    if (!confirm('EXCLUIR DEFINITIVAMENTE? Essa ação apaga histórico, pontos e pedidos.')) return;
+    const r = await fetch('/customers/'+id+'?hard=1', { method:'DELETE' });
+    const d = await r.json().catch(()=> ({}));
+    if (r.ok) {
+      notify('Cliente excluído', 'success');
+      $('#admCliPainel').classList.add('hidden');
+      $('#admCliResultados').innerHTML='';
+      __admCliSel=null;
+    } else notify(d?.erro || 'Falha ao excluir', 'error');
+  };
+
+  document.getElementById('admCliPainel').classList.remove('hidden');
+}
+
+/* ===== Estatísticas ===== */
+function brl(n){ return (n||0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
+function pct(n){ return `${(n||0).toFixed(1)}%`; }
+
+function setQuickRanges(){
+  document.querySelectorAll('#stats-content .chip[data-range]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const days = Number(btn.dataset.range||30);
+      const ate = new Date();
+      const de  = new Date(); de.setDate(ate.getDate()-days+1);
+      $('#stats-de').value  = de.toISOString().slice(0,10);
+      $('#stats-ate').value = ate.toISOString().slice(0,10);
+    });
+  });
+}
+
+function statsParams(){
+  const loja = $('#stats-loja')?.value || '';
+  const de   = $('#stats-de')?.value || '';
+  const ate  = $('#stats-ate')?.value || '';
+  const qs = new URLSearchParams();
+  if(loja) qs.set('loja_id', loja);
+  if(de)   qs.set('de', de);
+  if(ate)  qs.set('ate', ate);
+  // backend espera ?loja=...; '' deve significar "todas as lojas"
+  if (loja) qs.set('loja', loja); else qs.set('loja', 'all');
+  if (de)   qs.set('de', de);
+  if (ate)  qs.set('ate', ate);
+  return qs.toString();
+}
+
+/* === Charts (NOVO: apenas na aba Estatísticas) === */
+let __charts = { weekly:null, hourly:null, sizes:null, proteins:null };
+const __chartOptions = { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom' } } };
+
+function createChartsPlaceholders(){
+  const wctx = document.getElementById('st-weeklyChart')?.getContext('2d');
+  const hctx = document.getElementById('st-hourlyChart')?.getContext('2d');
+  const sctx = document.getElementById('st-sizesChart')?.getContext('2d');
+  const prctx= document.getElementById('st-proteinsChart')?.getContext('2d');
+
+  if (wctx && !__charts.weekly){
+    __charts.weekly = new Chart(wctx, {
+      type:'line',
+      data:{
+        labels:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],
+        datasets:[
+          { label:'Esta Semana', data:[0,0,0,0,0,0,0], borderColor:'#f97316', backgroundColor:'rgba(249,115,22,0.1)', tension:.4 },
+          { label:'Semana Anterior', data:[0,0,0,0,0,0,0], borderColor:'#6b7280', backgroundColor:'rgba(107,114,128,0.1)', tension:.4 }
+        ]
+      },
+      options: __chartOptions
+    });
+  }
+  if (hctx && !__charts.hourly){
+    __charts.hourly = new Chart(hctx, {
+      type:'bar',
+      data:{ labels:['11h','12h','13h','18h','19h','20h','21h'], datasets:[{ label:'Pedidos', data:[0,0,0,0,0,0,0], backgroundColor:'#10b981' }] },
+      options: __chartOptions
+    });
+  }
+  if (sctx && !__charts.sizes){
+    __charts.sizes = new Chart(sctx, {
+      type:'doughnut',
+      data:{ labels:['Grande','Médio','Pequeno','Família'], datasets:[{ data:[0,0,0,0], backgroundColor:['#f97316','#3b82f6','#10b981','#8b5cf6'] }] },
+      options: __chartOptions
+    });
+  }
+  if (prctx && !__charts.proteins){
+    __charts.proteins = new Chart(prctx, {
+      type:'bar',
+      data:{ labels:['Frango','Carne','Peixe','Vegetariano'], datasets:[{ label:'Vendas', data:[0,0,0,0], backgroundColor:['#f59e0b','#dc2626','#06b6d4','#10b981'] }] },
+      options: __chartOptions
+    });
+  }
+}
+
+function updateCharts({ weekly, hourly, sizes, proteins }){
+  if (__charts.weekly && weekly){
+    __charts.weekly.data.labels = weekly.labels;
+    __charts.weekly.data.datasets[0].data = weekly.atual;
+    __charts.weekly.data.datasets[1].data = weekly.anterior;
+    __charts.weekly.update();
+  }
+  if (__charts.hourly && hourly){
+    __charts.hourly.data.labels = hourly.labels;
+    __charts.hourly.data.datasets[0].data = hourly.pedidos;
+    __charts.hourly.update();
+  }
+  if (__charts.sizes && sizes){
+    __charts.sizes.data.labels = sizes.labels;
+    __charts.sizes.data.datasets[0].data = sizes.valores;
+    __charts.sizes.update();
+  }
+  if (__charts.proteins && proteins){
+    __charts.proteins.data.labels = proteins.labels;
+    __charts.proteins.data.datasets[0].data = proteins.valores;
+    __charts.proteins.update();
+  }
+}
+
+function fallbackWeekly(){ return { labels:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], atual:[1200,1900,2100,1800,2400,3200,2800], anterior:[1100,1600,1800,1500,2000,2800,2400] }; }
+function fallbackHourly(){ return { labels:['11h','12h','13h','18h','19h','20h','21h'], pedidos:[5,12,18,8,15,22,16] }; }
+function fallbackSizes(){ return { labels:['Grande','Médio','Pequeno','Família'], valores:[45,30,15,10] }; }
+function fallbackProteins(){ return { labels:['Frango','Carne','Peixe','Vegetariano'], valores:[85,67,23,18] }; }
+
+async function initStatsLoad(){
+  // default últimos 30 dias
+  if(!$('#stats-de').value || !$('#stats-ate').value){
+    const ate = new Date();
+    const de  = new Date(); de.setDate(ate.getDate()-29);
+    $('#stats-de').value  = de.toISOString().slice(0,10);
+    $('#stats-ate').value = ate.toISOString().slice(0,10);
+  }
+  setQuickRanges();
+
+  $('#stats-aplicar').onclick = ()=> loadStats();
+  await carregarCatalogo(); // preenche lojas no seletor
+
+  // cria gráficos vazios (placeholders)
+  createChartsPlaceholders();
+
+  await loadStats();
+}
+
+async function loadStats(){
+  const qs = statsParams();
+
+  // tenta endpoints consolidados; se não existir, mostra placeholders
+  let summary=null, topItens=null, topPromos=null;
+  try { summary  = await api('/stats/summary?'+qs); } catch{}
+  try { topItens = await api('/stats/top-items?'+qs); } catch{}
+  try { topPromos= await api('/stats/top-promos?'+qs); } catch{}
+
+  // summary
+  const s = summary?.data || summary || {};
+  const totalVendas  = Number(s.totalVendas || s.vendas || 0);
+  const faturamento  = Number(s.faturamento || s.valor_total || 0);
+  const ticket       = totalVendas ? faturamento/totalVendas : 0;
+  const pontosGer    = Number(s.pontosGerados || 0);
+  const resgates     = Number(s.resgates || 0);
+  const conversao    = totalVendas ? (resgates/totalVendas)*100 : 0;
+
+  $('#st-total-vendas').textContent = totalVendas.toLocaleString('pt-BR');
+  $('#st-faturamento').textContent  = brl(faturamento);
+  $('#st-ticket').textContent       = brl(ticket);
+  $('#st-pts').textContent          = (pontosGer||0).toLocaleString('pt-BR');
+  $('#st-resgates').textContent     = (resgates||0).toLocaleString('pt-BR');
+  $('#st-conversao').textContent    = pct(conversao);
+
+  // top itens
+  const tiBox = $('#st-top-itens'); tiBox.innerHTML='';
+  (topItens?.itens || topItens || []).slice(0,10).forEach((it,idx)=>{
+    const div = document.createElement('div');
+    div.innerHTML = `<span class="text-gray-500">${idx+1}.</span> ${it.nome||it.item||'-'} <span class="text-gray-500">•</span> <strong>${it.qtd||it.quantidade||0}</strong>`;
+    tiBox.appendChild(div);
+  });
+  if(!tiBox.children.length) tiBox.innerHTML = `<div class="text-gray-500">Sem dados para o período.</div>`;
+
+  // top promoções
+  const tpBox = $('#st-top-promos'); tpBox.innerHTML='';
+  (topPromos?.promos || topPromos || []).slice(0,10).forEach((it,idx)=>{
+    const div = document.createElement('div');
+    div.innerHTML = `<span class="text-gray-500">${idx+1}.</span> ${it.nome||it.reward||'-'} <span class="text-gray-500">•</span> <strong>${it.qtd||it.quantidade||0}</strong>`;
+    tpBox.appendChild(div);
+  });
+  if(!tpBox.children.length) tpBox.innerHTML = `<div class="text-gray-500">Sem dados para o período.</div>`;
+
+  /* === NOVO: tenta alimentar os gráficos com a API; se não existir, usa fallbacks === */
+  let weekly=null, hourly=null, sizes=null, proteins=null;
+  try{ weekly = await api('/stats/weekly?'+qs); }catch{}
+  try{ hourly = await api('/stats/hourly?'+qs); }catch{}
+  try{ sizes  = await api('/stats/sizes?'+qs); }catch{}
+  try{ proteins = await api('/stats/proteins?'+qs); }catch{}
+
+  const weeklyData = weekly && (weekly.labels && (weekly.atual||weekly.current)) ? {
+    labels: weekly.labels,
+    atual: weekly.atual || weekly.current || [],
+    anterior: weekly.anterior || weekly.previous || []
+  } : fallbackWeekly();
+
+  const hourlyData = hourly && (hourly.labels && (hourly.pedidos||hourly.values||hourly.counts)) ? {
+    labels: hourly.labels,
+    pedidos: hourly.pedidos || hourly.values || hourly.counts || []
+  } : fallbackHourly();
+
+  const sizesData = sizes && (sizes.labels && (sizes.valores||sizes.values||sizes.qtd)) ? {
+    labels: sizes.labels,
+    valores: sizes.valores || sizes.values || sizes.qtd || []
+  } : fallbackSizes();
+
+  const proteinsData = proteins && (proteins.labels && (proteins.valores||proteins.values||proteins.qtd)) ? {
+    labels: proteins.labels,
+    valores: proteins.valores || proteins.values || proteins.qtd || []
+  } : fallbackProteins();
+
+  updateCharts({ weekly:weeklyData, hourly:hourlyData, sizes:sizesData, proteins:proteinsData });
+}
+
+/* ===== Ajuste: sempre trancar ao SAIR de uma aba protegida ===== */
+const __oldShowTab = showTab; // da primeira parte
+showTab = async function(tab){
+  // se estou saindo de config/stats para QUALQUER outra aba, tranca
+  if (__protectedTabs.has(__currentTab) && tab !== __currentTab){
+    lockConfig();
+  }
+  // continua o fluxo padrão
+  return __oldShowTab(tab);
+};
+
+/* boot */
+document.addEventListener('DOMContentLoaded', async ()=>{
+  // garante toast escondido no boot
+  document.getElementById('notification')?.classList.remove('show');
+
+  wireMasks();
+  try {
+    const { params } = await api('/params');
+    window.__pontosPorReal = Number(params.find(p=>p.chave==='pontos_por_real')?.valor||1);
+  } catch {}
+  await carregarCatalogo();
+  atualizarResumo();
+
+  // se abrir direto com #config ou #stats, respeita o gate
+  if (location.hash === '#config') await showTab('config');
+  if (location.hash === '#stats')  await showTab('stats');
+});
+
+/* ---- Cadastro: validação do formulário de cliente ---- */
+/* removed duplicate registration handler: use existing cadastrarCliente(form onsubmit) */
+</script>

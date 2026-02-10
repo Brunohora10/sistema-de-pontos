@@ -1,0 +1,53 @@
+<!doctype html><html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clientes • Sistema de Pontos</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>input,select{border:1px solid #e2e8f0;border-radius:.6rem;padding:.55rem .7rem;width:100%}.btn{padding:.6rem 1rem;border-radius:.8rem;border:1px solid #e2e8f0}</style>
+</head><body class="bg-slate-50">
+<header class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+  <h1 class="text-xl font-semibold">Clientes</h1>
+  <nav class="flex gap-4 text-sm"><a href="/">Caixa</a><a href="/resgate.html">Resgates</a><a href="/config.html">Configurações</a></nav>
+</header>
+<main class="max-w-4xl mx-auto px-4 pb-12">
+  <section class="bg-white p-6 rounded-xl shadow mb-6">
+    <h2 class="font-semibold mb-4">Cadastrar / Buscar</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div><label>Nome</label><input id="nome"></div>
+      <div><label>Telefone</label><input id="telefone" placeholder="(79) 99999-0000"></div>
+      <div><label>CPF</label><input id="cpf" placeholder="000.000.000-00"></div>
+    </div>
+    <div class="mt-3">
+      <label>E-mail (opcional)</label>
+      <input id="email" placeholder="seu@exemplo.com">
+    </div>
+    <div class="mt-3 flex gap-2">
+      <button class="btn" id="salvar">Salvar/Atualizar</button>
+      <button class="btn" id="buscar">Buscar por telefone</button>
+    </div>
+    <div class="mt-3 text-sm text-slate-600">Cliente ID: <span id="cid">—</span> | Saldo: <span id="saldo">0</span> pts</div>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s), api=(p,o={})=>fetch(p,{headers:{'Content-Type':'application/json'},...o}).then(r=>r.json());
+document.getElementById('salvar').onclick=async()=>{
+  const nome = ($('#nome').value||'').trim();
+  const telefone = ($('#telefone').value||'').trim();
+  const documento = ($('#cpf').value||'').trim();
+  const email = ($('#email').value||'').trim();
+
+  if (!nome) return alert('Nome é obrigatório');
+  if (!telefone) return alert('Telefone é obrigatório');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert('E-mail inválido');
+
+  const body = { nome, telefone, documento };
+  if (email) body.email = email;
+
+  const r=await api('/customers/upsert',{method:'POST',body:JSON.stringify(body)});
+  if(r.ok){$('#cid').textContent=r.cliente_id;alert('OK')}else alert(r.erro||'erro');
+};
+document.getElementById('buscar').onclick=async()=>{
+  const tel=($('#telefone').value||'').replace(/\\D/g,''); const r=await api('/customers/by-phone/'+tel);
+  if(r.ok){$('#cid').textContent=r.cliente.id;$('#nome').value=r.cliente.nome||'';$('#cpf').value=r.cliente.documento||'';$('#saldo').textContent=r.cliente.saldo;} else alert(r.erro||'não achei');
+};
+</script>
+</body></html>

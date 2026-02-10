@@ -1,0 +1,17 @@
+version: "3.9"
+
+services:
+  api:
+    container_name: sistemadepontos_api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    ports:
+      # usa a PORT do .env; se não existir, cai pra 3333
+      - "${PORT:-3333}:3333"
+    volumes:
+      - ./data:/app/data        # persiste o SQLite
+      - ./public:/app/public:ro # arquivos estáticos (opcional, só leitura)
+    restart: unless-stopped

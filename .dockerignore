@@ -1,0 +1,7 @@
+node_modules
+data
+.git
+.vscode
+*.log
+Dockerfile
+docker-compose.yml
