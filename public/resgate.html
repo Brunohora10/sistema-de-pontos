@@ -13,9 +13,9 @@
 </style>
 </head>
 <body class="bg-slate-50">
-<header class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+<header class="max-w-4xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
   <h1 class="text-xl font-semibold">Resgates</h1>
-  <nav class="flex gap-4 text-sm">
+  <nav class="flex flex-wrap gap-3 text-sm">
     <a href="/">Caixa</a>
     <a href="/clientes.html">Clientes</a>
     <a href="/config.html">Configurações</a>
@@ -53,8 +53,8 @@
         <label>Recompensa</label>
         <select id="reward"></select>
       </div>
-      <div class="flex items-end">
-        <button class="btn bg-emerald-600 text-white border-emerald-600" id="resgatar" disabled>Resgatar</button>
+      <div class="flex sm:items-end">
+        <button class="btn bg-emerald-600 text-white border-emerald-600 w-full sm:w-auto" id="resgatar" disabled>Resgatar</button>
       </div>
     </div>
 
@@ -93,8 +93,8 @@
         <label>Voucher</label>
         <input id="v" placeholder="ex.: ABC123...">
       </div>
-      <div class="flex items-end">
-        <button class="btn" id="ok">Confirmar</button>
+      <div class="flex sm:items-end">
+        <button class="btn w-full sm:w-auto" id="ok">Confirmar</button>
       </div>
     </div>
     <p class="muted text-xs mt-2">A confirmação também usa a loja selecionada acima (o voucher pertence à loja de origem).</p>

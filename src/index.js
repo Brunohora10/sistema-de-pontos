@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS clientes (
   telefone TEXT UNIQUE,
   documento TEXT,
   email TEXT,
+  desconto_primeira_compra_percent INTEGER DEFAULT 0,
   criado_em TEXT,
   ativo INTEGER DEFAULT 1
 );
@@ -243,6 +244,7 @@ db.exec(ddl);
 
 /* migrações leves */
 try { db.exec(`ALTER TABLE clientes ADD COLUMN email TEXT`); } catch {}
+try { db.exec('ALTER TABLE clientes ADD COLUMN desconto_primeira_compra_percent INTEGER DEFAULT 0'); } catch {}
 try { db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_clientes_email ON clientes(email) WHERE email IS NOT NULL`); } catch {}
 try { db.exec(`ALTER TABLE pedidos  ADD COLUMN loja_id TEXT DEFAULT '${DEFAULT_LOJA}'`); } catch {}
 try { db.exec(`ALTER TABLE lotes    ADD COLUMN loja_id TEXT DEFAULT '${DEFAULT_LOJA}'`); } catch {}
@@ -466,7 +468,7 @@ async function enviarSaldoEmailPorClienteId(cliente_id) {
 /* ========= CLIENTES ========= */
 
 // upsert flexível: aceita telefone OU e-mail (pelo menos um)
-function upsertCliente({ nome, telefone, documento='', email='' } = {}){
+function upsertCliente({ nome, telefone, documento='', email='', desconto_primeira_compra_percent=0 } = {}){
   const telDigits = onlyDigits(telefone || '');
   const emailNorm = normalizeEmail(email || '');
   const hasTel = !!telDigits && isValidPhoneBR(telDigits);
@@ -481,17 +483,25 @@ function upsertCliente({ nome, telefone, documento='', email='' } = {}){
     throw new Error('CPF inválido');
   }
 
-  // 1) tenta achar por telefone
-  let row = null;
-  if (hasTel) {
-    row = db.prepare('SELECT id FROM clientes WHERE telefone=?').get(telDigits);
-  }
-  // 2) se não achou, tenta por e-mail
-  if (!row && hasEmail) {
-    row = db.prepare('SELECT id FROM clientes WHERE LOWER(email)=LOWER(?)').get(emailNorm);
+  // 1) tenta achar por telefone / e-mail / CPF
+  const ids = new Set();
+  const rowTel = hasTel ? db.prepare('SELECT id FROM clientes WHERE telefone=?').get(telDigits) : null;
+  const rowEmail = hasEmail ? db.prepare('SELECT id FROM clientes WHERE LOWER(email)=LOWER(?)').get(emailNorm) : null;
+  const rowDoc = docDigits ? db.prepare('SELECT id FROM clientes WHERE documento=?').get(docDigits) : null;
+
+  if (rowTel?.id) ids.add(rowTel.id);
+  if (rowEmail?.id) ids.add(rowEmail.id);
+  if (rowDoc?.id) ids.add(rowDoc.id);
+
+  if (ids.size > 1) {
+    throw new Error('Contato/CPF ja cadastrados em outro cliente. Verifique telefone, e-mail e CPF.');
   }
 
+  const row = ids.size === 1 ? { id: [...ids][0] } : null;
+
   const now = nowISO();
+
+  const descontoPercent = Math.max(0, Number(desconto_primeira_compra_percent || 0));
 
   if (row) {
     // atualiza campos faltantes
@@ -509,13 +519,23 @@ function upsertCliente({ nome, telefone, documento='', email='' } = {}){
           .run(telDigits, row.id);
       } catch {}
     }
+    if (descontoPercent > 0) {
+      db.prepare(`
+        UPDATE clientes
+           SET desconto_primeira_compra_percent = CASE
+             WHEN COALESCE(desconto_primeira_compra_percent,0) > 0 THEN desconto_primeira_compra_percent
+             ELSE ?
+           END
+         WHERE id = ?
+      `).run(descontoPercent, row.id);
+    }
     return row.id;
   }
 
   // cria novo
   const id = newId('CLI');
-  db.prepare('INSERT INTO clientes (id,nome,telefone,documento,email,criado_em,ativo) VALUES (?,?,?,?,?,?,1)')
-    .run(id, nome || '', hasTel ? telDigits : null, docDigits || null, hasEmail ? emailNorm : null, now);
+  db.prepare('INSERT INTO clientes (id,nome,telefone,documento,email,desconto_primeira_compra_percent,criado_em,ativo) VALUES (?,?,?,?,?,?,?,1)')
+    .run(id, nome || '', hasTel ? telDigits : null, docDigits || null, hasEmail ? emailNorm : null, descontoPercent, now);
   return id;
 }
 
@@ -694,6 +714,11 @@ const registrarPedido = async (pedido, loja_id) => {
   const vence = addDays(data, getExpiracaoDias());
   let total_itens = 0;
   let pontosGerados = 0;
+  let totalComDesconto = 0;
+
+  const cliRow = db.prepare('SELECT desconto_primeira_compra_percent FROM clientes WHERE id=?').get(cliente_id) || {};
+  const descontoAplicadoPercent = Math.max(0, Number(cliRow.desconto_primeira_compra_percent || 0));
+  const descontoFactor = descontoAplicadoPercent > 0 ? (1 - descontoAplicadoPercent / 100) : 1;
 
   const insertPedido = db.prepare('INSERT INTO pedidos (id,data,cliente_id,total_itens,pontos_gerados,operador,loja_id) VALUES (?,?,?,?,?,?,?)');
   const insertItem   = db.prepare('INSERT INTO pedido_itens (pedido_id,item_id,tamanho_nome,sabor_nome,categoria_nome,qtd,pontos_item,preco_unit,valor_total) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -708,7 +733,9 @@ const registrarPedido = async (pedido, loja_id) => {
       total_itens += qtd;
 
       const valor_total = valor * qtd;
-      const pts = calcPontos(valor_total);
+      const valor_total_desc = Number((valor_total * descontoFactor).toFixed(2));
+      totalComDesconto += valor_total_desc;
+      const pts = calcPontos(valor_total_desc);
       pontosGerados += pts;
 
       insertItem.run(
@@ -720,7 +747,7 @@ const registrarPedido = async (pedido, loja_id) => {
         qtd,
         pts,
         valor,
-        valor_total
+        valor_total_desc
       );
     });
 
@@ -734,6 +761,11 @@ const registrarPedido = async (pedido, loja_id) => {
     const saldoDepois = saldoCliente(cliente_id, loja_id);
     db.prepare('INSERT INTO ledger (id,data,cliente_id,tipo,pontos,ref,obs,saldo_apos,loja_id) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(newId('MOV'), data, cliente_id, 'GANHO', pontosGerados, pedido_id, '', saldoDepois, loja_id);
+
+    if (descontoAplicadoPercent > 0) {
+      db.prepare('UPDATE clientes SET desconto_primeira_compra_percent=0 WHERE id=?')
+        .run(cliente_id);
+    }
   });
 
   trx();
@@ -762,7 +794,7 @@ const registrarPedido = async (pedido, loja_id) => {
     includeSaldo: true
   }).catch(err => console.error('[EMAIL-RECIBO] erro:', err));
 
-  return { ok:true, pedido_id, cliente_id, loja_id, pontosGerados, vence };
+  return { ok:true, pedido_id, cliente_id, loja_id, pontosGerados, vence, descontoAplicadoPercent, totalComDesconto };
 };
 
 /* ========= RESGATE / VOUCHER ========= */
@@ -846,6 +878,12 @@ app.post('/install', (req,res)=>{
       db.prepare('INSERT INTO recompensas (id,nome,descricao,pontos_custo,ativo) VALUES (?,?,?,?,1)').run('RW001','Refri lata','1 unidade',40);
       db.prepare('INSERT INTO recompensas (id,nome,descricao,pontos_custo,ativo) VALUES (?,?,?,?,1)').run('RW002','Batata P','1 porção',60);
     }
+
+    // cupom de cadastro de exemplo (10% no macarrao)
+    db.prepare('INSERT OR IGNORE INTO recompensas (id,nome,descricao,pontos_custo,ativo) VALUES (?,?,?,?,1)')
+      .run('RW010','Cupom 10% no macarrao','Desconto de 10% no macarrao',0);
+    db.prepare('INSERT OR IGNORE INTO params (chave,valor) VALUES (?,?)')
+      .run('cupom_cadastro_reward_id', 'RW010');
   });
   try { trx(); res.json({ ok:true, msg:'Estrutura pronta' }); }
   catch(e){ res.status(500).json({ ok:false, erro:e.message }); }
@@ -878,6 +916,13 @@ app.put('/params/arredondamento', (req,res)=>{
   if (!['round','floor','ceil'].includes(v)) return res.status(400).json({ ok:false, erro:'round|floor|ceil' });
   db.prepare('INSERT INTO params (chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor')
     .run('arredondamento', v);
+
+app.put('/params/cupom_cadastro_reward_id', (req,res)=>{
+  const { valor } = req.body||{};
+  db.prepare('INSERT INTO params (chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor')
+    .run('cupom_cadastro_reward_id', String(valor||''));
+  res.json({ ok:true });
+});
   res.json({ ok:true });
 });
 
@@ -915,8 +960,8 @@ app.delete('/stores/:id', (req,res)=>{
 /* ====== clientes ====== */
 app.post('/customers/upsert',(req,res)=>{
   try{
-    const { nome, telefone, documento, email } = req.body || {};
-    const id = upsertCliente({ nome: nome||'', telefone, documento, email });
+    const { nome, telefone, documento, email, desconto_primeira_compra_percent } = req.body || {};
+    const id = upsertCliente({ nome: nome||'', telefone, documento, email, desconto_primeira_compra_percent });
     res.json({ ok:true, cliente_id:id });
   }catch(e){
     res.status(400).json({ ok:false, erro:e.message });

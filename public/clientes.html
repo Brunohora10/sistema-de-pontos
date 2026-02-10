@@ -4,9 +4,9 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <style>input,select{border:1px solid #e2e8f0;border-radius:.6rem;padding:.55rem .7rem;width:100%}.btn{padding:.6rem 1rem;border-radius:.8rem;border:1px solid #e2e8f0}</style>
 </head><body class="bg-slate-50">
-<header class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+<header class="max-w-4xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
   <h1 class="text-xl font-semibold">Clientes</h1>
-  <nav class="flex gap-4 text-sm"><a href="/">Caixa</a><a href="/resgate.html">Resgates</a><a href="/config.html">Configurações</a></nav>
+  <nav class="flex flex-wrap gap-3 text-sm"><a href="/">Caixa</a><a href="/resgate.html">Resgates</a><a href="/config.html">Configurações</a></nav>
 </header>
 <main class="max-w-4xl mx-auto px-4 pb-12">
   <section class="bg-white p-6 rounded-xl shadow mb-6">
@@ -20,9 +20,9 @@
       <label>E-mail (opcional)</label>
       <input id="email" placeholder="seu@exemplo.com">
     </div>
-    <div class="mt-3 flex gap-2">
-      <button class="btn" id="salvar">Salvar/Atualizar</button>
-      <button class="btn" id="buscar">Buscar por telefone</button>
+    <div class="mt-3 flex flex-col sm:flex-row gap-2">
+      <button class="btn w-full sm:w-auto" id="salvar">Salvar/Atualizar</button>
+      <button class="btn w-full sm:w-auto" id="buscar">Buscar por telefone</button>
     </div>
     <div class="mt-3 text-sm text-slate-600">Cliente ID: <span id="cid">—</span> | Saldo: <span id="saldo">0</span> pts</div>
   </section>

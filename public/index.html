@@ -46,18 +46,18 @@
   <!-- Navbar -->
   <nav class="bg-white shadow-lg border-b-4 border-blue-500">
     <div class="max-w-7xl mx-auto px-4">
-      <div class="flex justify-between items-center h-16">
+      <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 py-3 sm:py-0 sm:h-16">
         <div class="flex items-center space-x-2">
           <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
             <span class="text-white font-bold text-sm">F</span>
           </div>
           <h1 class="text-xl font-bold text-gray-800">Sistema de Fidelidade</h1>
         </div>
-        <div class="flex space-x-1">
-          <button onclick="showTab('vendas')" id="tab-vendas" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all bg-blue-500 text-white">Vendas</button>
-          <button onclick="showTab('cadastro')" id="tab-cadastro" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Cadastro</button>
-          <button onclick="showTab('resgate')" id="tab-resgate" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Resgate</button>
-          <button onclick="showTab('config')" id="tab-config" class="tab-btn px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Configurações</button>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="showTab('vendas')" id="tab-vendas" class="tab-btn px-3 sm:px-4 py-2 rounded-lg font-medium transition-all bg-blue-500 text-white">Vendas</button>
+          <button onclick="showTab('cadastro')" id="tab-cadastro" class="tab-btn px-3 sm:px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Cadastro</button>
+          <button onclick="showTab('resgate')" id="tab-resgate" class="tab-btn px-3 sm:px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Resgate</button>
+          <button onclick="showTab('config')" id="tab-config" class="tab-btn px-3 sm:px-4 py-2 rounded-lg font-medium transition-all text-gray-600 hover:bg-gray-100">Configurações</button>
         </div>
       </div>
     </div>
@@ -99,9 +99,9 @@
 
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-2">Cliente (CPF ou Telefone)</label>
-              <div class="flex space-x-2">
+              <div class="flex flex-col sm:flex-row gap-2">
                 <input type="text" id="cliente-busca" data-mask="cpf-or-phone" data-mode-target="busca-mode" placeholder="Digite CPF ou telefone" class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                <button onclick="buscarCliente()" class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
+                <button onclick="buscarCliente()" class="w-full sm:w-auto px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
               </div>
               <div id="busca-mode" class="mt-2 flex items-center gap-2 text-xs text-gray-500"></div>
 
@@ -109,6 +109,7 @@
                 <p class="font-medium text-gray-800" id="cliente-nome"></p>
                 <p class="text-sm text-gray-600" id="cliente-pontos"></p>
                 <p class="text-xs text-gray-500" id="cliente-expira"></p>
+                <p class="text-xs text-indigo-600 mt-1 hidden" id="cliente-desconto"></p>
               </div>
 
               <div id="card-saldos-loja" style="display:none; margin-top:10px;">
@@ -129,7 +130,7 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label class="block text-sm font-medium text-gray-700 mb-2">Tamanho</label>
                 <select id="tamanho" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></select>
@@ -186,6 +187,15 @@
           <button type="submit" class="w-full py-4 bg-blue-500 text-white font-bold rounded-lg hover:bg-blue-600 transition-colors text-lg">
             Cadastrar Cliente
           </button>
+          <div id="cadastro-cupom-box" class="hidden mt-4 p-4 border border-blue-200 bg-blue-50 rounded-lg">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div class="text-sm text-blue-800">
+                <div class="font-semibold">Desconto de primeira compra</div>
+                <div id="cadastro-cupom-info" class="text-blue-700">Clique para ativar o desconto de 10% na primeira compra.</div>
+              </div>
+              <button id="cadastro-cupom-btn" type="button" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Ativar desconto</button>
+            </div>
+          </div>
         </form>
       </div>
     </div>
@@ -205,9 +215,9 @@
         <div class="max-w-2xl mx-auto">
           <div class="mb-6">
             <label class="block text-sm font-medium text-gray-700 mb-2">Cliente (CPF ou Telefone)</label>
-            <div class="flex space-x-2">
+            <div class="flex flex-col sm:flex-row gap-2">
               <input type="text" id="resgate-cliente" data-mask="cpf-or-phone" data-mode-target="resgate-mode" placeholder="Digite CPF ou telefone" class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-              <button onclick="buscarClienteResgate()" class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
+              <button onclick="buscarClienteResgate()" class="w-full sm:w-auto px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Buscar</button>
             </div>
             <div id="resgate-mode" class="mt-2 flex items-center gap-2 text-xs text-gray-500"></div>
           </div>
@@ -273,6 +283,18 @@
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">Dias para Expirar</label>
             <input type="number" id="config-dias-expiracao" min="1" value="30" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          </div>
+        </div>
+      </div>
+
+      <!-- Cupom de cadastro -->
+      <div class="border border-gray-200 rounded-lg p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-2">Cupom de Cadastro</h3>
+        <p class="text-sm text-gray-500 mb-4">Opcional. Informe o ID da recompensa que sera usada como cupom de cadastro.</p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">ID do cupom</label>
+            <input type="text" id="config-cupom-cadastro" placeholder="Ex.: RW010" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
           </div>
         </div>
       </div>
@@ -570,6 +592,96 @@ function notify(text, type='success'){
   __notifTimer = setTimeout(()=> { el.classList.remove('show'); }, 4000);
 }
 
+/* ===== Cadastro: desconto primeira compra ===== */
+const DESCONTO_PRIMEIRA_COMPRA = 10;
+const DESCONTO_PENDENTE_KEY = 'desconto_primeira_compra_pendente';
+let __lastCadastroId = null;
+let __lastCadastroDescontoPercent = 0;
+
+function setCupomBtnActive(active){
+  const btn = document.getElementById('cadastro-cupom-btn');
+  if (!btn) return;
+  btn.classList.remove('bg-blue-600','hover:bg-blue-700','bg-emerald-600','hover:bg-emerald-700');
+  if (active) {
+    btn.classList.add('bg-emerald-600','hover:bg-emerald-700');
+  } else {
+    btn.classList.add('bg-blue-600','hover:bg-blue-700');
+  }
+}
+
+function updateCadastroCupomUI(){
+  const box = document.getElementById('cadastro-cupom-box');
+  if (!box) return;
+
+  const btn = document.getElementById('cadastro-cupom-btn');
+  const info = document.getElementById('cadastro-cupom-info');
+  const pendente = localStorage.getItem(DESCONTO_PENDENTE_KEY) === '1';
+
+  box.classList.remove('hidden');
+
+  if (pendente && !__lastCadastroId){
+    setCupomBtnActive(true);
+    btn.disabled = true;
+    info.textContent = `OK! Desconto de ${DESCONTO_PRIMEIRA_COMPRA}% ativado. Agora finalize o cadastro.`;
+    return;
+  }
+
+  if (__lastCadastroId && __lastCadastroDescontoPercent > 0){
+    setCupomBtnActive(false);
+    btn.disabled = true;
+    info.textContent = `Desconto de ${__lastCadastroDescontoPercent}% ativo para a primeira compra deste cliente.`;
+    return;
+  }
+
+  setCupomBtnActive(false);
+  btn.disabled = false;
+  info.textContent = `Clique para ativar o desconto de ${DESCONTO_PRIMEIRA_COMPRA}% na primeira compra.`;
+}
+
+async function registrarClienteFromForm({ resetForm = false } = {}){
+  const nome = $('#novo-nome').value.trim();
+  const documentoMasked = $('#novo-cpf').value;
+  const telefoneMasked = $('#novo-telefone').value;
+
+  const documento = onlyDigits(documentoMasked);
+  const telefone = onlyDigits(telefoneMasked);
+  const email = (document.getElementById('novo-email')?.value || '').trim();
+
+  if (!isValidPhone(telefone)) return notify('Telefone invalido (DDD + numero)','error');
+  if (documento && !isValidCPF(documento)) return notify('CPF invalido','error');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return notify('E-mail invalido','error');
+
+  const payload = { nome, telefone };
+  if (documento) payload.documento = documento;
+  if (email) payload.email = email;
+  const pendente = localStorage.getItem(DESCONTO_PENDENTE_KEY) === '1';
+  if (pendente) payload.desconto_primeira_compra_percent = DESCONTO_PRIMEIRA_COMPRA;
+
+  const r = await api('/customers/upsert', { method:'POST', body: JSON.stringify(payload) });
+  if (r.ok) {
+    __lastCadastroId = r.cliente_id;
+    __lastCadastroDescontoPercent = pendente ? DESCONTO_PRIMEIRA_COMPRA : 0;
+    if (pendente) localStorage.removeItem(DESCONTO_PENDENTE_KEY);
+    updateCadastroCupomUI();
+    if (resetForm) document.getElementById('cadastroForm')?.reset();
+    notify('Cliente cadastrado/atualizado! ID '+r.cliente_id, 'success');
+    if (pendente) {
+      __lastCadastroId = null;
+      __lastCadastroDescontoPercent = 0;
+      updateCadastroCupomUI();
+    }
+    return r.cliente_id;
+  }
+  notify(r.erro || 'Falha ao cadastrar', 'error');
+  return null;
+}
+
+async function gerarCupomCadastro(){
+  localStorage.setItem(DESCONTO_PENDENTE_KEY, '1');
+  updateCadastroCupomUI();
+  notify('Desconto ativado. Agora finalize o cadastro.', 'success');
+}
+
 /* ======== Gate da aba protegida (senha no front) ======== */
 async function sha256(text){
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -818,6 +930,13 @@ async function buscarCliente(){
     $('#cliente-nome').textContent = cli.nome || '(sem nome)';
     $('#cliente-pontos').textContent = `${cli.saldo||0} pontos disponíveis`;
     $('#cliente-expira').textContent = cli.dias_restantes!=null ? `Pontos com vencimento mais próximo em ${cli.dias_restantes} dia(s)` : '';
+    const descontoEl = document.getElementById('cliente-desconto');
+    if (cli.desconto_primeira_compra_percent > 0) {
+      descontoEl.textContent = `Desconto de ${cli.desconto_primeira_compra_percent}% na primeira compra disponível.`;
+      descontoEl.classList.remove('hidden');
+    } else {
+      descontoEl.classList.add('hidden');
+    }
     info.classList.remove('hidden');
 
     const lojaSelecionada = getLojaAtual();
@@ -838,12 +957,15 @@ function atualizarResumo(){
   const valor = parseFloat($('#valor-compra').value)||0;
   const pontosPorReal = window.__pontosPorReal ?? 1;
 
-  const pontosGanhos = Math.floor(valor * pontosPorReal);
+  const descontoPercent = Number(clienteAtual?.desconto_primeira_compra_percent || 0);
+  const valorComDesconto = descontoPercent > 0 ? Number((valor * (1 - descontoPercent / 100)).toFixed(2)) : valor;
+  const pontosGanhos = Math.floor(valorComDesconto * pontosPorReal);
   $('#resumo-venda').innerHTML = `
     <div class="space-y-2">
       <p><strong>Local:</strong> ${local}</p>
       <p><strong>Produto:</strong> ${tam} • ${prot}</p>
       <p><strong>Valor:</strong> R$ ${valor.toFixed(2)}</p>
+      ${descontoPercent > 0 ? `<p><strong>Desconto 1ª compra:</strong> -${descontoPercent}% (R$ ${valorComDesconto.toFixed(2)})</p>` : ''}
       <p><strong>Pontos a ganhar:</strong> ${pontosGanhos}</p>
       ${clienteAtual ? `<p><strong>Cliente:</strong> ${clienteAtual.nome||''}</p>` : '<p class="text-orange-600">⚠️ Cliente não selecionado</p>'}
     </div>`;
@@ -890,7 +1012,8 @@ async function finalizarVenda(){
 
   try{
     const r = await api('/orders', { method:'POST', body: JSON.stringify(payload) });
-    notify(`Venda finalizada! +${r.pontosGerados} pts. Saldo: ${r.saldoDepois} pts`, 'success');
+    const descontoTxt = r.descontoAplicadoPercent ? ` Desconto ${r.descontoAplicadoPercent}% aplicado.` : '';
+    notify(`Venda finalizada! +${r.pontosGerados} pts. Saldo: ${r.saldoDepois} pts.${descontoTxt}`, 'success');
 
     document.querySelector('#tbl-saldos-loja tbody').innerHTML = '';
     document.getElementById('card-saldos-loja').style.display = 'none';
@@ -906,29 +1029,8 @@ async function finalizarVenda(){
 /* ===== Cadastro ===== */
 async function cadastrarCliente(ev){
   ev.preventDefault();
-  const nome = $('#novo-nome').value.trim();
-  const documentoMasked = $('#novo-cpf').value;
-  const telefoneMasked = $('#novo-telefone').value;
-
-  const documento = onlyDigits(documentoMasked);
-  const telefone = onlyDigits(telefoneMasked);
-
-  const email = (document.getElementById('novo-email')?.value || '').trim();
-
-  if (!isValidPhone(telefone)) return notify('Telefone inválido (DDD + número)','error');
-  // CPF agora é opcional: só valida se informado
-  if (documento && !isValidCPF(documento)) return notify('CPF inválido','error');
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return notify('E-mail inválido','error');
-
   try{
-    const payload = { nome, telefone };
-    if (documento) payload.documento = documento;
-    if (email) payload.email = email;
-
-    const r = await api('/customers/upsert', { method:'POST', body: JSON.stringify(payload) });
-    if (r.ok) notify('Cliente cadastrado/atualizado! ID '+r.cliente_id, 'success');
-    else notify(r.erro || 'Falha ao cadastrar', 'error');
-    ev.target.reset();
+    await registrarClienteFromForm({ resetForm: true });
   }catch(e){ notify(e.message,'error'); }
 }
 
@@ -1084,9 +1186,13 @@ async function carregarConfiguracoes(){
   const get = k => params.find(x=>x.chave===k)?.valor;
   const pontosPorReal = Number(get('pontos_por_real') || 1);
   const diasExp = Number(get('expiracao_dias') || 30);
+  window.__cadastroRewardId = get('cupom_cadastro_reward_id') || '';
   window.__pontosPorReal = pontosPorReal;
   $('#config-pontos-real').value = pontosPorReal;
   $('#config-dias-expiracao').value = diasExp;
+  const cupomInput = document.getElementById('config-cupom-cadastro');
+  if (cupomInput) cupomInput.value = window.__cadastroRewardId;
+  updateCadastroCupomUI();
 
   // lojas
   const { stores } = await api('/stores');
@@ -1243,7 +1349,10 @@ async function salvarConfiguracoes(){
   try{
     await api('/params/pontos_por_real', { method:'PUT', body: JSON.stringify({ valor: $('#config-pontos-real').value }) });
     await api('/params/expiracao_dias', { method:'PUT', body: JSON.stringify({ valor: $('#config-dias-expiracao').value }) });
+    await api('/params/cupom_cadastro_reward_id', { method:'PUT', body: JSON.stringify({ valor: $('#config-cupom-cadastro').value || '' }) });
     window.__pontosPorReal = Number($('#config-pontos-real').value||1);
+    window.__cadastroRewardId = ($('#config-cupom-cadastro').value || '').trim();
+    updateCadastroCupomUI();
     notify('Configurações salvas!','success');
   }catch(e){ notify(e.message,'error'); }
 }
@@ -1655,10 +1764,14 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   // garante toast escondido no boot
   document.getElementById('notification')?.classList.remove('show');
 
+  document.getElementById('cadastro-cupom-btn')?.addEventListener('click', gerarCupomCadastro);
+
   wireMasks();
   try {
     const { params } = await api('/params');
     window.__pontosPorReal = Number(params.find(p=>p.chave==='pontos_por_real')?.valor||1);
+    window.__cadastroRewardId = params.find(p=>p.chave==='cupom_cadastro_reward_id')?.valor || '';
+    updateCadastroCupomUI();
   } catch {}
   await carregarCatalogo();
   atualizarResumo();
